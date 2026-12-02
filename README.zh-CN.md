@@ -1,0 +1,65 @@
+# Roam Power Cipher Blocks 加密块
+
+**用口令端到端加密单个块。Roam 的 AI、MCP agent、搜索和协作者只能看到密文；解锁后你照常阅读。浏览器内 AES-256-GCM。**
+
+![Roam Power Cipher Blocks](docs/media/hero.png)
+
+▶ **[在 YouTube 看演示](https://youtu.be/GZc7smSSXdU)** · [50 秒看完 10 个 Roam Power 插件](https://youtu.be/i9vgICCSAX0)
+
+[English](README.md)
+
+## 为什么用它
+
+- **按块加密，而不是整个 graph。** 健康记录、薪资数字、客户细节保持私密，graph 其余部分照样可搜索、可被 AI 使用。
+- **真正的密码学。** AES-256-GCM + PBKDF2-SHA256（60 万次迭代），每块随机 IV，可检测篡改，密钥只在内存中。
+- **自包含信封。** 每个块保存 `` `cipher:v1:salt:iv:ciphertext` ``——只凭口令就能打开，重装插件也不影响。
+- **解锁后像普通笔记一样阅读。** 明文原地显示——主窗口、侧栏、((引用))、嵌入——空闲后自动上锁。
+- **坦诚说明边界。** 会提醒你：给已有块加密时 Roam 的块历史可能仍保留旧内容，并提供“新建加密块”让秘密从不以明文存储。
+
+## 安装
+
+1. 在 Roam 左侧栏打开 **Roam Depot**。
+2. 搜索 **Roam Power Cipher Blocks**，点击 **Install**。
+3. 设置位于 **Settings → Roam Power Cipher Blocks**。
+
+## 使用
+
+1. 运行 **Cipher Blocks: New encrypted block**（或右键圆点 → **Encrypt block**）。首次使用时设置口令（至少 8 个字符）。
+2. 解锁状态下，加密块带紫色左边线显示明文；悬停出现 **编辑** 与 **上锁**。
+3. 点击顶栏的锁可立即上锁，页面上的明文会全部移除。
+
+![demo](docs/media/demo.gif)
+
+## 命令
+
+- Cipher Blocks: New encrypted block
+- Encrypt focused block / … and children
+- Decrypt focused block permanently
+- Unlock / Lock now / Change passphrase
+- Block menu: Encrypt / Edit / Decrypt; multi-select: Encrypt selected
+
+## 设置
+
+- 空闲 N 分钟自动上锁（默认 10）
+- 标签页隐藏时上锁
+- 口令提示语（明文保存——不要写口令本身）
+- 加密已有内容的块时不再提示
+- 更换口令
+- 界面语言
+
+## 隐私与数据
+
+加密在浏览器中用 WebCrypto 完成，不联网。不受保护的：页面标题、块的存在/结构/长度、附件，以及加密前就存在的明文（块历史、导出、搜索索引）。
+
+## 已知限制
+
+- 忘记口令就无法找回内容。
+- 加密文本中的链接和 #标签 不再产生引用。
+
+## 质量
+
+使用 Roam 自带的 React 与 Blueprint（不打包 UI 框架），提供 English 与简体中文界面，适配明暗主题。禁用后它添加的一切都会被移除。经过单元测试与真实 Roam graph 中的端到端测试。
+
+## 许可
+
+MIT © 2026 Michael Zhang (dragonforce2010)

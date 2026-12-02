@@ -1,0 +1,80 @@
+{
+  "date": "2026-12-02T05:22:09.510Z",
+  "results": [
+    {
+      "name": "installs as developer extension",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "single UI after install (2 root(s))",
+      "ok": true,
+      "detail": "{\"roots\":2,\"styles\":1,\"nodes\":2,\"classes\":[],\"api\":\"object\"}"
+    },
+    {
+      "name": "single UI after reload (Roam loads twice)",
+      "ok": true,
+      "detail": "{\"roots\":2,\"styles\":1,\"nodes\":2,\"classes\":[],\"api\":\"object\"}"
+    },
+    {
+      "name": "passphrase dialog (unlock/adopt) unlocks the session",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "encrypts the block and its child",
+      "ok": true,
+      "detail": "{\"encrypted\":2,\"skipped\":0}"
+    },
+    {
+      "name": "the graph stores only envelopes, no plaintext (AC-1)",
+      "ok": true,
+      "detail": "{\":block/children\":[{\":block/string\":\"`cipher:v1:NaBGY0HD-zbsfTATW_hgHw:uY5oPitZRtgbGpAP:OwLrvSiG17TNBKHwPNZ8J_yIkRHWqFlRiwwUbZrBJQbIC7vM5ZY`\"}],\":block/string\""
+    },
+    {
+      "name": "encrypting creates no pages (AC-6)",
+      "ok": true,
+      "detail": "{\"before\":168,\"after\":168,\"graphBefore\":168}"
+    },
+    {
+      "name": "unlocked: the page shows the decrypted text in place",
+      "ok": true,
+      "detail": "[\"Therapy notes: talked about work stress with [[Dr. Rivera]] #health\",\"Next session: Thursday\",\"Therapy notes: talked about work stress with [[Dr. Rivera]] #health\"]"
+    },
+    {
+      "name": "a ((ref)) to the encrypted block shows it decrypted too (AC-10)",
+      "ok": true,
+      "detail": "[\"Therapy notes: talked about work stress with [[Dr. Rivera]] #health\"]"
+    },
+    {
+      "name": "locking removes every decrypted word from the page (AC-5)",
+      "ok": true,
+      "detail": "Product Launch Plan\n↗\n◇\n×\nCipher Blocks Demo\n↗\n◇\n×\n● Pane Zoom Demo\n↗\n◆\n×\nWeekly Review/2026-W49\n↗\n◇\n×\nAtlas\n↗\n◇\n×\nAtlas/Launch\n↗\n◇\n×\nTemplate Hub Demo\n↗\n◇\n×\nOutline Tools Demo\n↗\n◇\n×\nAtlas/Launch\n↗\n◇\n"
+    },
+    {
+      "name": "a wrong passphrase is rejected (AC-2)",
+      "ok": true,
+      "detail": "wrong-passphrase"
+    },
+    {
+      "name": "disabled: data stays encrypted and Roam shows the raw envelope (AC-3)",
+      "ok": true,
+      "detail": "{\"str\":\"`cipher:v1:NaBGY0HD-zbsfTATW_hgHw:jf5Nay5OVvezunPx:FF09JbFeNtPmO2LhKXoKIGVAn4SSDlerwWGWqeuyF3GV97PztHOmqfz1l_tn8rY9aZZKXNfbNRKGNnuT1rbqUvw__pQzEaR29nZeqeGRzYOYGTQ`\",\"pills\":0,\"code\":true}"
+    },
+    {
+      "name": "re-enabled + passphrase: the same blocks decrypt again",
+      "ok": true,
+      "detail": "{\"ok\":\"ok\",\"reread\":[\"Therapy notes: talked about work stress with [[Dr. Rivera]] #health\",\"Next session: Thursday\",\"Therapy notes: talked about work stress with [[Dr. Rivera]] #health\"]}"
+    },
+    {
+      "name": "disable leaves no styles, nodes, classes or API",
+      "ok": true,
+      "detail": "{\"roots\":0,\"styles\":0,\"nodes\":0,\"classes\":[],\"api\":\"undefined\"}"
+    },
+    {
+      "name": "re-enable mounts exactly once",
+      "ok": true,
+      "detail": "{\"roots\":2,\"styles\":1,\"nodes\":14,\"classes\":[],\"api\":\"object\"}"
+    }
+  ]
+}
