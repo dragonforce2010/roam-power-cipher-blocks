@@ -132,21 +132,8 @@ export async function run({ page, c, H, mediaDir }) {
   const texts = await page.evaluate((uid) => [...document.querySelectorAll(`[id$="${uid}"] .cph-plain`)].map((e) => e.textContent), custom);
   c.check("Edit on the second pill of a custom-uid block changes only that text (Depot #1578)", editing === "alarm code 2222" && texts.join("|") === "door code 1111|alarm code 3333" && twoBefore.split("` and `")[0] === twoAfter.split("` and `")[0], { editing, texts });
 
-  // "Encrypt selected blocks" through a real multi-select (Depot #1578). Menu callbacks are not
-  // exposed, so the command is captured while the extension registers it.
-  await H.setEnabled(page, SLUG, false);
-  await page.evaluate(() => {
-    const menu = window.roamAlphaAPI.ui.msContextMenu;
-    const add = menu.addCommand;
-    window.__cphE2E = { restore: () => (menu.addCommand = add) };
-    menu.addCommand = (command) => {
-      if (/Encrypt selected/.test(command.label)) window.__cphE2E.run = command.callback;
-      return add(command);
-    };
-  });
-  await H.setEnabled(page, SLUG, true);
-  await H.waitFor(page, (api) => !!window[api] && !!window.__cphE2E.run, API, 20000);
-  await page.evaluate(() => window.__cphE2E.restore());
+  // "Encrypt selected blocks" through Roam's own multi-select menu: Roam clears the selection
+  // before the callback runs, so only a click on the real entry proves it works (Depot #1578).
   await page.evaluate(([api, pass]) => window[api].unlock(pass), [API, PASSPHRASE]);
   const picked = await page.evaluate(async (parent) => {
     const roam = window.roamAlphaAPI;
@@ -159,15 +146,38 @@ export async function run({ page, c, H, mediaDir }) {
     return uids;
   }, demo.uid);
   await H.waitFor(page, (uid) => !!document.querySelector(`[id$="${uid}"]`), picked[1], 8000);
-  await page.click(`[id$="${picked[0]}"]`, { label: "focus the first block" });
-  await H.waitFor(page, () => document.activeElement?.classList.contains("rm-block-input"), undefined, 8000);
-  // The first Shift+Down selects the focused block, the second one adds the next.
-  for (let i = 0; i < 2; i++) {
-    await page.keyboard.press("Shift+ArrowDown");
-    await page.waitForTimeout(400);
-  }
+  await page.evaluate((uid) => document.querySelector(`[id$="${uid}"]`).scrollIntoView({ block: "center" }), picked[1]);
+  await page.waitForTimeout(500);
+  const [first, last] = await page.evaluate((uids) => uids.map((uid) => {
+    const row = document.querySelector(`[id$="${uid}"]`).closest(".rm-block-main");
+    const r = row.getBoundingClientRect();
+    const b = row.querySelector(".rm-bullet").getBoundingClientRect();
+    return { x: r.left + 60, y: r.top + r.height / 2, bx: b.left + b.width / 2, by: b.top + b.height / 2 };
+  }), picked);
+  await page.mouse.move(last.x, last.y);
+  await page.mouse.down();
+  await page.mouse.move(last.x, (first.y + last.y) / 2, { steps: 8 });
+  await page.mouse.move(first.x, first.y, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
   const selected = await page.evaluate(() => window.roamAlphaAPI.ui.multiselect.getSelected().map((s) => s["block-uid"]));
-  await page.evaluate(() => void window.__cphE2E.run());
+  await page.mouse.click(first.bx, first.by, { button: "right" });
+  await H.waitFor(page, () => [...document.querySelectorAll(".bp3-menu li .bp3-menu-item")].some((e) => /^(Plugins|Extensions)/.test(e.textContent)), undefined, 5000);
+  await page.waitForTimeout(300);
+  const item = (label) => page.evaluate((label) => {
+    const e = [...document.querySelectorAll(".bp3-menu li .bp3-menu-item")].find((x) => x.textContent.startsWith(label));
+    if (!e) return null;
+    const r = e.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, label);
+  const plugins = (await item("Plugins")) ?? (await item("Extensions"));
+  await page.mouse.move(plugins.x, plugins.y, { steps: 4 });
+  await page.waitForTimeout(600);
+  const entry = await item("Cipher Blocks: Encrypt selected blocks");
+  c.check("Encrypt selected blocks is in the multi-select menu", !!entry);
+  await page.mouse.move(entry.x, plugins.y, { steps: 6 });
+  await page.mouse.move(entry.x, entry.y, { steps: 6 });
+  await page.mouse.click(entry.x, entry.y);
   await H.waitFor(page, () => !!document.querySelector(".cph-dialog"), undefined, 8000);
   const warned = await dialogTitle();
   const untouched = await stringOf(picked[0]);
@@ -176,7 +186,7 @@ export async function run({ page, c, H, mediaDir }) {
   await H.clickStable(page, ".cph-dialog .bp3-dialog-footer .bp3-intent-primary", "encrypt anyway");
   await page.waitForTimeout(2500);
   const pickedAfter = [await stringOf(picked[0]), await stringOf(picked[1])];
-  c.check("Encrypt selected blocks warns first, then encrypts every selected block (Depot #1578)", selected.length === 2 && /2/.test(warned) && untouched === "Selected secret one" && pickedAfter.every((t) => t.startsWith("`cipher:v2:")), { selected: selected.length, warned, untouched, pickedAfter: pickedAfter.map((t) => t.slice(0, 20)) });
+  c.check("the real menu entry warns first, then encrypts every selected block (Depot #1578)", selected.length === 2 && /2/.test(warned) && untouched === "Selected secret one" && pickedAfter.every((t) => t.startsWith("`cipher:v2:")), { selected: selected.length, warned, untouched, pickedAfter: pickedAfter.map((t) => t.slice(0, 20)) });
 
   // Change the passphrase from the settings tab: only the key block may change.
   const cipherText = () => page.evaluate(() => JSON.stringify(window.roamAlphaAPI.q('[:find ?u ?s ?t :where [?b :block/string ?s] [(clojure.string/includes? ?s "cipher:v2:")] [?b :block/uid ?u] [?b :edit/time ?t]]').sort()));

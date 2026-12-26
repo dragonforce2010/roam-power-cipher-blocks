@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2 — 2026-12-26
+
+- Fixed: “Encrypt selected blocks” in the multi-select menu did nothing, because Roam clears the selection before the command runs.
+
 ## 1.0.1 — 2026-12-25
 
 - New key design: blocks are encrypted with one random key per graph, and your passphrase locks that key. Changing the passphrase is now a single write and no longer rewrites every block.

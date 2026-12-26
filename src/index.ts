@@ -25,7 +25,7 @@ import { SettingsTab } from "./ui/SettingsTab";
 import css from "./ui/styles.css";
 import { hasEnvelope, Vault } from "./vault";
 
-export const VERSION = "1.0.1";
+export const VERSION = "1.0.2";
 const INSTANCE = "__roamCipherBlocks";
 const API_NAME = "roamCipherBlocks";
 
@@ -158,8 +158,10 @@ function onload({ extensionAPI }: OnloadArgs) {
   registerMultiSelectMenu(lifecycle, [
     {
       label: "Cipher Blocks: Encrypt selected blocks",
-      run: async () => {
-        const uids = window.roamAlphaAPI?.ui.multiselect?.getSelected().map((s) => s["block-uid"]) ?? [];
+      run: async (context) => {
+        // Roam clears the selection when a menu entry is clicked and passes the blocks in the context instead (seen in Roam).
+        const passed = Array.isArray(context?.blocks) ? (context.blocks as { "block-uid": string }[]) : [];
+        const uids = (passed.length ? passed : (window.roamAlphaAPI?.ui.multiselect?.getSelected() ?? [])).map((s) => s["block-uid"]);
         if (uids.length) await session.encrypt(uids, false);
       },
     },

@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-26T00:30:25.361Z",
+  "date": "2026-12-26T07:38:56.970Z",
   "results": [
     {
       "name": "installs as developer extension",
@@ -24,7 +24,7 @@
     {
       "name": "setup keeps the wrapped key on a page in the graph, under a note (Depot #1578)",
       "ok": true,
-      "detail": "[{\"uid\":\"ShxzNr7WA\",\"string\":\"此页保存 Cipher Blocks 扩展的密钥，请不要编辑或删除。下面的密钥已用你的口令锁住；重装扩展后，需要它才能打开加密块。\"},{\"uid\":\"ag_O9puGS\",\"string\":\"`cipher-key:v1:q0Wd6EQcaqRmWNZF:1:loroeKghceIzfR6tssqhhw:wgsiTlY-_SuPKfVB:oBDxkqZbVoW1djSgau0kHZIc6P26Xr_48n3YbIHuNctDYfHLD8Yn2U3gu2mvPZlM`\"}]"
+      "detail": "[{\"uid\":\"L-shgWmJC\",\"string\":\"此页保存 Cipher Blocks 扩展的密钥，请不要编辑或删除。下面的密钥已用你的口令锁住；重装扩展后，需要它才能打开加密块。\"},{\"uid\":\"er0ABzUqs\",\"string\":\"`cipher-key:v1:Af7siX2wwsmy-SJH:1:yngJMVZagfC-D0Mpg8DB0w:ltBAjmTLz5MAY3rs:DhRSiFNMucIctG7WsJhVeLeFlPPZbUg_cPfELIxNohN4zEvJvVdYMhtlq9k_FvIO`\"}]"
     },
     {
       "name": "encrypts the block and its child",
@@ -34,12 +34,12 @@
     {
       "name": "the graph stores only envelopes, no plaintext (AC-1)",
       "ok": true,
-      "detail": "{\":block/children\":[{\":block/string\":\"`cipher:v2:q0Wd6EQcaqRmWNZF:PkbxLIdKqc1DKSz9:QOYGswqZJy10RPvVNwCYJoVozlFrkiiW3pRkxn6qc26nTPfISig`\"}],\":block/string\":\"`cip"
+      "detail": "{\":block/children\":[{\":block/string\":\"`cipher:v2:Af7siX2wwsmy-SJH:RK4v3nfSM9dAbvIL:KLURxzHRTDXuvy-bKyaTYNkEImeuAfWDscXfHqyc9da3tf7ysdk`\"}],\":block/string\":\"`cip"
     },
     {
       "name": "encrypting creates no pages (AC-6)",
       "ok": true,
-      "detail": "{\"before\":166,\"after\":166,\"graphBefore\":166}"
+      "detail": "{\"before\":176,\"after\":176,\"graphBefore\":176}"
     },
     {
       "name": "unlocked: the page shows the decrypted text in place",
@@ -54,7 +54,7 @@
     {
       "name": "locking removes every decrypted word from the page (AC-5)",
       "ok": true,
-      "detail": "Cipher Blocks Demo\nPlugin: [[Cipher Blocks]]\nType: #Plugin Demo\nDemo: per-block end-to-end encryption\n🔒 已加密\n解锁\n1\n🔒 已加密\n解锁\nQuote of the secret: 🔒 已加密解锁\nPublic block stays readable\nUnlinked Reference"
+      "detail": "Cipher Blocks Demo\nPlugin: [[Cipher Blocks]]\nType: #Plugin Demo\nDemo: per-block end-to-end encryption\n🔒 已加密\n解锁\n1\n🔒 已加密\n解锁\nQuote of the secret: 🔒 已加密解锁\nPublic block stays readable\n1 Linked Reference"
     },
     {
       "name": "a wrong passphrase is rejected (AC-2)",
@@ -64,7 +64,7 @@
     {
       "name": "disabled: data stays encrypted and Roam shows the raw envelope (AC-3)",
       "ok": true,
-      "detail": "{\"str\":\"`cipher:v2:q0Wd6EQcaqRmWNZF:99uFfzo-KichUikP:2G3X9ZxQLMTmH1DYYkjDFbH3kMPbERNReEGNM59UNV-81m4jqEXxkK_q4_loJCK-MNA8l_r264z3vwUNtKmJxiMP4g6m-n-hDozzNsqLeLUJDy4`\",\"pills\":0,\"code\":true}"
+      "detail": "{\"str\":\"`cipher:v2:Af7siX2wwsmy-SJH:cHxdQBAHmflyN4F2:aqMw8qZl4EbsHTKqr25aD373sKKQUSX6mQSVn851pvnDXNYcKysTv5ALjSuxd1j7eeMHFSqBOIbX_sQbqwM2cazYpP7OtpEhEjWm1tzDgcGzakk`\",\"pills\":0,\"code\":true}"
     },
     {
       "name": "re-enabled + passphrase: the same blocks decrypt again",
@@ -77,9 +77,14 @@
       "detail": "{\"editing\":\"alarm code 2222\",\"texts\":[\"door code 1111\",\"alarm code 3333\"]}"
     },
     {
-      "name": "Encrypt selected blocks warns first, then encrypts every selected block (Depot #1578)",
+      "name": "Encrypt selected blocks is in the multi-select menu",
       "ok": true,
-      "detail": "{\"selected\":2,\"warned\":\"要加密 2 个已有内容的块吗？\",\"untouched\":\"Selected secret one\",\"pickedAfter\":[\"`cipher:v2:q0Wd6EQca\",\"`cipher:v2:q0Wd6EQca\"]}"
+      "detail": ""
+    },
+    {
+      "name": "the real menu entry warns first, then encrypts every selected block (Depot #1578)",
+      "ok": true,
+      "detail": "{\"selected\":2,\"warned\":\"要加密 2 个已有内容的块吗？\",\"untouched\":\"Selected secret one\",\"pickedAfter\":[\"`cipher:v2:Af7siX2ww\",\"`cipher:v2:Af7siX2ww\"]}"
     },
     {
       "name": "changing the passphrase rewrites the key block and no encrypted block (Depot #1578)",

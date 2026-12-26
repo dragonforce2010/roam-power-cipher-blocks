@@ -57,4 +57,20 @@ describe("lifecycle (AC-7)", () => {
     expect(document.body.textContent).toContain("Encrypt anyway");
     expect(document.body.textContent).toContain("block history");
   });
+
+  it("'Encrypt selected blocks' uses the blocks Roam passes, because the selection is already cleared (Depot #1578)", async () => {
+    // Seen in Roam: clicking a multi-select menu entry clears the selection before the callback runs,
+    // so the real menu entry did nothing.
+    const roam = fakeRoam();
+    const api = (window as unknown as { roamAlphaAPI: { pull: unknown } }).roamAlphaAPI;
+    api.pull = (_: string, [, uid]: [string, string]) => ({ ":block/uid": uid, ":block/string": "diary" });
+    roam.selected = [];
+    extension.onload(roam.args);
+    await flush();
+    const entry = roam.menus.msContextMenu.get("Cipher Blocks: Encrypt selected blocks") as unknown as { callback: (c: unknown) => void };
+    entry.callback({ blocks: [{ "block-uid": "aaaaaaaaa" }, { "block-uid": "bbbbbbbbb" }] });
+    await flush();
+    expect(document.body.textContent).toContain("Encrypt anyway");
+    expect(document.querySelector(".cph-dialog")!.getAttribute("data-title")).toContain("2");
+  });
 });
