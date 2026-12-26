@@ -1,11 +1,19 @@
 # Changelog
 
+## 1.0.1 — 2026-12-25
+
+- New key design: blocks are encrypted with one random key per graph, and your passphrase locks that key. Changing the passphrase is now a single write and no longer rewrites every block.
+- The locked key is kept in the extension settings and on the page “Cipher Blocks Key”, so a reinstall no longer depends on the settings.
+- Fixed: Edit on the second encrypted text of a block changed the first one.
+- Fixed: Edit did not work on blocks whose custom uid is not 9 characters long.
+- Fixed: “Encrypt selected blocks” now warns about old text and closes the block editor first, like the other commands.
+- Fixed: opening a dialog while another was open left the first command waiting forever.
+- Blocks encrypted with 1.0.0 (`cipher:v1`) are not opened by this version. Decrypt them with 1.0.0 before updating.
+
 ## 1.0.0 — 2026-12-01
 
 First release.
 
-- **Per block, not per graph.** Keep the health note, the salary number or the client detail private while the rest of the graph stays searchable and AI-ready.
-- **Real cryptography.** AES-256-GCM with PBKDF2-SHA256 (600,000 iterations), a fresh IV per block, tamper detection, keys that never leave memory.
-- **Self-contained envelopes.** Each block stores `` `cipher:v1:salt:iv:ciphertext` `` — your passphrase alone opens it, even after reinstalling.
-- **Reads like normal notes when unlocked.** Decrypted text renders in place — main window, sidebar, ((references)), embeds — and auto-locks when you're idle.
-- **Honest about limits.** It warns that Roam's block history may still hold text you encrypt later, and offers “New encrypted block” so secrets are never stored in plain text.
+- Encrypt individual blocks with a passphrase: AES-256-GCM, PBKDF2-SHA256 (600,000 iterations), a fresh IV per block.
+- Decrypted text renders in place — main window, sidebar, ((references)), embeds — and locks when you're idle.
+- “New encrypted block” writes a secret without ever storing it in plain text.

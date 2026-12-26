@@ -1,18 +1,20 @@
 /**
- * User-facing flows: first-time setup, unlock (adopting an existing passphrase on a new
- * device), encrypt with the "old plain text may remain" warning, edit, new encrypted block,
- * decrypt permanently, change passphrase, auto-lock.
+ * User-facing flows: first-time setup, unlock (with the graph's copy of the key on a new device
+ * or after a reinstall), encrypt with the "old plain text may remain" warning, edit, new
+ * encrypted block, decrypt permanently, change passphrase, auto-lock.
  */
-import { parseEnvelope } from "./crypto";
 import type { Graph } from "./core/graph";
 import { fill } from "./core/i18n";
 import type { SettingsStore } from "./core/settings-store";
 import type { Toaster } from "./core/toast";
+import type { Keyring } from "./keyring";
 import { CipherOps } from "./ops";
 import type { Settings } from "./settings";
 import type { Strings } from "./strings";
 import type { DialogController } from "./ui/Dialogs";
-import { hasEnvelope, Vault, VERIFIER_TEXT } from "./vault";
+import { hasEnvelope, type Vault } from "./vault";
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export class Session {
   readonly ops: CipherOps;
@@ -21,44 +23,74 @@ export class Session {
     private readonly graph: Graph,
     private readonly store: SettingsStore<Settings>,
     readonly vault: Vault,
+    private readonly keyring: Keyring,
     private readonly dialogs: DialogController,
     private readonly toaster: Toaster,
     private readonly t: () => Strings,
-    findEnvelopeBlocks: () => { uid: string; string: string }[],
-    private readonly makeVault: () => Vault = () => new Vault(),
+    /** Whether the graph holds encrypted text. Must throw when the graph cannot be read. */
+    private readonly hasEncryptedBlocks: () => boolean,
     private readonly settle: () => Promise<void> = () => Promise.resolve(),
   ) {
-    this.ops = new CipherOps(graph, vault, () => this.store.get("salt"), findEnvelopeBlocks);
+    this.ops = new CipherOps(graph, vault);
   }
 
-  /** Unlocks, adopts an existing passphrase, or creates one — whatever this device needs. */
+  /** Unlocks with an existing key, or creates one when neither the settings nor the graph has any. */
   async ensureUnlocked(): Promise<boolean> {
     if (this.vault.unlocked) return true;
+    try {
+      if (this.keyring.records().length) return await this.askToUnlock();
+      return await this.askToCreate();
+    } catch (error) {
+      this.fail(error);
+      return false;
+    }
+  }
+
+  private async askToUnlock(): Promise<boolean> {
+    const known = this.keyring.inSettings;
+    const ok = await this.dialogs.passphrase(known ? "unlock" : "adopt", this.store.get("hint"), ({ pass }) => this.guarded(async () => ((await this.unlockWith(pass)) ? null : this.t().wrong)));
+    return ok && this.vault.unlocked;
+  }
+
+  private async askToCreate(): Promise<boolean> {
     const t = this.t();
-    const verifier = this.store.get("verifier");
-    if (verifier && parseEnvelope(verifier)) {
-      const ok = await this.dialogs.passphrase("unlock", this.store.get("hint"), async ({ pass }) => ((await this.vault.unlock(pass, verifier)) === "ok" ? null : t.wrong));
-      if (ok) this.toaster.show({ message: t.unlockedToast, intent: "success", timeoutMs: 2000 });
-      return ok;
+    if (this.hasEncryptedBlocks()) {
+      const choice = await this.dialogs.confirm(t.keyMissingTitle, [t.keyMissingBody, t.keyMissingNew], [
+        { id: "cancel", label: t.cancel },
+        { id: "new", label: t.keyMissingCreate, intent: "danger" },
+      ]);
+      if (choice?.id !== "new") return false;
     }
-    const existing = this.ops.findEnvelopeBlocks().find((b) => parseEnvelope(b.string));
-    if (existing) {
-      const proof = existing.string;
-      return this.dialogs.passphrase("adopt", this.store.get("hint"), async ({ pass }) => {
-        if ((await this.vault.unlock(pass, proof)) !== "ok") return t.wrong;
-        const salt = parseEnvelope(proof)!.salt;
-        this.store.set("salt", salt);
-        this.store.set("verifier", await this.vault.encrypt(VERIFIER_TEXT, salt));
+    const ok = await this.dialogs.passphrase("create", "", ({ pass, hint }) =>
+      this.guarded(async () => {
+        if (this.keyring.records().length) return t.keyArrived; // another device was faster
+        const keys = await this.keyring.create(pass);
+        this.store.set("hint", hint ?? "");
+        this.vault.open(keys);
         return null;
-      });
+      }),
+    );
+    return ok && this.vault.unlocked;
+  }
+
+  /** Runs a dialog check; a failure becomes the dialog's error message. */
+  private async guarded(check: () => Promise<string | null>): Promise<string | null> {
+    try {
+      return await check();
+    } catch (error) {
+      return fill(this.t().failed, { error: messageOf(error) });
     }
-    return this.dialogs.passphrase("create", "", async ({ pass, hint }) => {
-      const { salt, verifier: fresh } = await this.vault.create(pass);
-      this.store.set("salt", salt);
-      this.store.set("verifier", fresh);
-      this.store.set("hint", hint ?? "");
-      return null;
-    });
+  }
+
+  async unlockWith(passphrase: string): Promise<boolean> {
+    const result = await this.keyring.unlock(passphrase);
+    if (!result) return false;
+    const t = this.t();
+    this.vault.open(result.keys);
+    if (result.outdated) this.toaster.show({ message: t.outdatedToast, intent: "warning", timeoutMs: 10_000 });
+    else if (result.repairError) this.toaster.show({ message: fill(t.repairToast, { error: messageOf(result.repairError) }), intent: "warning", timeoutMs: 10_000 });
+    else this.toaster.show({ message: t.unlockedToast, intent: "success", timeoutMs: 2000 });
+    return true;
   }
 
   lock(): void {
@@ -68,34 +100,36 @@ export class Session {
   }
 
   private fail(error: unknown): void {
-    this.toaster.show({ message: fill(this.t().failed, { error: error instanceof Error ? error.message : String(error) }), intent: "danger" });
+    this.toaster.show({ message: fill(this.t().failed, { error: messageOf(error) }), intent: "danger" });
   }
 
-  /** Encrypts a block (optionally its subtree), warning first that old plain text may remain in Roam. */
-  async encrypt(uid: string, withChildren: boolean): Promise<boolean> {
+  /** Encrypts blocks (optionally with their subtrees), warning first that old plain text may remain in Roam. */
+  async encrypt(uids: string[], withChildren: boolean): Promise<boolean> {
     const t = this.t();
-    const block = this.graph.block(uid);
-    if (!block) return false;
+    const blocks = uids.map((uid) => this.graph.block(uid)).filter((b) => b !== null);
+    if (!blocks.length) return false;
     if (!this.store.get("skipExistingWarning")) {
-      const choice = await this.dialogs.confirm(t.existingTitle, [t.existingBody, t.existingLinks], [
+      const single = blocks.length === 1;
+      const choice = await this.dialogs.confirm(single ? t.existingTitle : fill(t.existingTitleMany, { n: blocks.length }), [t.existingBody, t.existingLinks], [
         { id: "cancel", label: t.cancel },
-        { id: "new", label: t.useNew },
-        { id: "go", label: t.encryptAnyway, intent: "primary" },
+        ...(single ? [{ id: "new", label: t.useNew }] : []),
+        { id: "go", label: t.encryptAnyway, intent: "primary" as const },
       ], t.dontWarn);
       if (!choice || choice.id === "cancel") return false;
       if (choice.checked) this.store.set("skipExistingWarning", true);
-      if (choice.id === "new") return this.createNew(block.parentUid ?? block.pageUid ?? "", block.order + 1);
+      if (choice.id === "new") return this.createNew(blocks[0].parentUid ?? blocks[0].pageUid ?? "", blocks[0].order + 1);
     }
     if (!(await this.ensureUnlocked())) return false;
     await this.settle();
+    let encrypted = 0;
     try {
-      const { encrypted } = await this.ops.encryptBlock(uid, withChildren);
-      this.toaster.show({ message: encrypted ? fill(t.encryptedToast, { n: encrypted }) : t.nothingToEncrypt, intent: encrypted ? "success" : "warning" });
-      return encrypted > 0;
+      for (const block of blocks) encrypted += (await this.ops.encryptBlock(block.uid, withChildren)).encrypted;
     } catch (error) {
       this.fail(error);
       return false;
     }
+    this.toaster.show({ message: encrypted ? fill(t.encryptedToast, { n: encrypted }) : t.nothingToEncrypt, intent: encrypted ? "success" : "warning" });
+    return encrypted > 0;
   }
 
   async createNew(parentUid: string, order: number | "last"): Promise<boolean> {
@@ -113,15 +147,17 @@ export class Session {
     }
   }
 
-  async edit(uid: string): Promise<boolean> {
+  /** Edits the given envelope of a block (the pill that was clicked), or its first one. */
+  async edit(uid: string, envelope?: string): Promise<boolean> {
     if (!(await this.ensureUnlocked())) return false;
     const t = this.t();
     try {
-      const current = await this.ops.plaintextOf(uid);
+      const target = envelope ?? this.ops.firstEnvelope(uid);
+      const current = await this.vault.decrypt(target);
       const text = await this.dialogs.editor(t.editorTitle, current);
       if (text === null || text === current) return false;
       await this.settle();
-      await this.ops.rewrite(uid, text);
+      await this.ops.rewrite(uid, target, text);
       return true;
     } catch (error) {
       this.fail(error);
@@ -153,25 +189,16 @@ export class Session {
   async changePassphrase(): Promise<boolean> {
     if (!(await this.ensureUnlocked())) return false;
     const t = this.t();
-    const outcome: { summary: { done: number; failed: string[] } | null } = { summary: null };
-    const ok = await this.dialogs.passphrase("change", this.store.get("hint"), async ({ pass, next, hint }) => {
-      const verifier = this.store.get("verifier");
-      const check = this.makeVault();
-      if ((await check.unlock(pass, verifier)) !== "ok") return t.wrong;
-      const fresh = this.makeVault();
-      const created = await fresh.create(next ?? "");
-      outcome.summary = await this.ops.reencryptAll(fresh, created.salt);
-      this.store.set("salt", created.salt);
-      this.store.set("verifier", created.verifier);
-      this.store.set("hint", hint ?? "");
-      this.vault.lock();
-      await this.vault.unlock(next ?? "", created.verifier);
-      return null;
-    });
-    if (ok && outcome.summary) {
-      const { done, failed } = outcome.summary;
-      this.toaster.show({ message: fill(t.changedToast, { n: done, failed: failed.length ? fill(t.changedFailed, { n: failed.length }) : "" }), intent: failed.length ? "warning" : "success", timeoutMs: 8000 });
-    }
+    const ok = await this.dialogs.passphrase("change", this.store.get("hint"), ({ pass, next, hint }) =>
+      this.guarded(async () => {
+        const keys = await this.keyring.changePassphrase(pass, next ?? "");
+        if (!keys) return t.wrong;
+        this.store.set("hint", hint ?? "");
+        this.vault.open(keys);
+        return null;
+      }),
+    );
+    if (ok) this.toaster.show({ message: t.changedToast, intent: "success", timeoutMs: 6000 });
     return ok;
   }
 }

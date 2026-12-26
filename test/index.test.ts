@@ -28,14 +28,14 @@ describe("lifecycle (AC-7)", () => {
     const when = (label: string, text: string, readOnly = false) =>
       (roam.menus.blockContextMenu.get(`Cipher Blocks: ${label}`) as unknown as { "display-conditional": (c: unknown) => boolean })["display-conditional"]({ "block-string": text, "block-uid": "x", "read-only?": readOnly });
     expect(when("Encrypt block", "plain")).toBe(true);
-    expect(when("Encrypt block", "`cipher:v1:AAAAAAAAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAA:AAAA`")).toBe(false);
-    expect(when("Edit encrypted block", "`cipher:v1:AAAAAAAAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAA:AAAA`")).toBe(true);
+    expect(when("Encrypt block", "`cipher:v2:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAA:AAAA`")).toBe(false);
+    expect(when("Edit encrypted block", "`cipher:v2:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAA:AAAA`")).toBe(true);
     expect(when("Encrypt block", "plain", true)).toBe(false);
   });
 
   it("restores Roam's rendering and removes everything on unload", async () => {
     const roam = fakeRoam();
-    document.querySelector(".roam-article")!.innerHTML = `<div id="block-input-w-abcdefghi"><code>cipher:v1:AAAAAAAAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAA:AAAA</code></div>`;
+    document.querySelector(".roam-article")!.innerHTML = `<div id="block-input-w-abcdefghi"><code>cipher:v2:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAA:AAAA</code></div>`;
     extension.onload(roam.args);
     await flush();
     expect(document.querySelectorAll(".cph-pill")).toHaveLength(1);
@@ -43,5 +43,18 @@ describe("lifecycle (AC-7)", () => {
     expect(document.querySelectorAll(".cph-pill, .cph-hidden, [data-cph-root], style[data-cph-style], .cph-topbar-host")).toHaveLength(0);
     expect(roam.commands.size + roam.menus.blockContextMenu.size + roam.menus.msContextMenu.size).toBe(0);
     expect((window as unknown as Record<string, unknown>).roamCipherBlocks).toBeUndefined();
+  });
+
+  it("'Encrypt selected blocks' warns about old text like the other commands (Depot #1578)", async () => {
+    const roam = fakeRoam();
+    const api = (window as unknown as { roamAlphaAPI: { pull: unknown } }).roamAlphaAPI;
+    api.pull = (_: string, [, uid]: [string, string]) => ({ ":block/uid": uid, ":block/string": "diary" });
+    roam.selected = ["aaaaaaaaa", "bbbbbbbbb"];
+    extension.onload(roam.args);
+    await flush();
+    (roam.menus.msContextMenu.get("Cipher Blocks: Encrypt selected blocks") as unknown as { callback: () => void }).callback();
+    await flush();
+    expect(document.body.textContent).toContain("Encrypt anyway");
+    expect(document.body.textContent).toContain("block history");
   });
 });

@@ -11,8 +11,9 @@
 ## Why
 
 - **Per block, not per graph.** Keep the health note, the salary number or the client detail private while the rest of the graph stays searchable and AI-ready.
-- **Real cryptography.** AES-256-GCM with PBKDF2-SHA256 (600,000 iterations), a fresh IV per block, tamper detection, keys that never leave memory.
-- **Self-contained envelopes.** Each block stores `` `cipher:v1:salt:iv:ciphertext` `` — your passphrase alone opens it, even after reinstalling.
+- **Real cryptography.** AES-256-GCM with one random 256-bit key per graph and a fresh IV per block, plus tamper detection. The key itself is locked with your passphrase (PBKDF2-SHA256, 600,000 iterations).
+- **Survives a reinstall.** The key, locked with your passphrase, is kept in the extension settings and on the page “Cipher Blocks Key” in your graph. Your passphrase opens your blocks even after the settings are wiped.
+- **Change the passphrase safely.** Only the key is locked again, in one block write. Your encrypted blocks are not touched, so an interruption cannot leave them half-changed.
 - **Reads like normal notes when unlocked.** Decrypted text renders in place — main window, sidebar, ((references)), embeds — and auto-locks when you're idle.
 - **Honest about limits.** It warns that Roam's block history may still hold text you encrypt later, and offers “New encrypted block” so secrets are never stored in plain text.
 
@@ -54,6 +55,8 @@ Encryption happens in your browser with WebCrypto; nothing is sent anywhere. Not
 ## Known limitations
 
 - Forget the passphrase and the text is gone — there is no recovery.
+- Keep the page “Cipher Blocks Key”. If it is deleted and the extension settings are wiped too, encrypted blocks cannot be opened.
+- Changing the passphrase does not change the key itself. Someone who knows the old passphrase and has an old copy of the key (from block history or an export) can still open the blocks.
 - Links and #tags inside encrypted text no longer create references.
 
 ## Quality

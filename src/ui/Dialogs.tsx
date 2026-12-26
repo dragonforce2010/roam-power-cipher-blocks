@@ -10,6 +10,19 @@ export type Request =
   | { kind: "editor"; title: string; body?: string; initial: string; resolve: (text: string | null) => void }
   | { kind: "confirm"; title: string; body: string[]; actions: { id: string; label: string; intent?: "primary" | "danger" }[]; checkbox?: string; resolve: (choice: { id: string; checked: boolean } | null) => void };
 
+function cancel(request: Request): void {
+  if (request.kind === "passphrase") request.resolve(false);
+  else request.resolve(null);
+}
+
+let nextKey = 0;
+const keys = new WeakMap<Request, number>();
+/** One React key per request, so a dialog never starts with what was typed in the one it replaced. */
+function keyOf(request: Request): number {
+  if (!keys.has(request)) keys.set(request, ++nextKey);
+  return keys.get(request)!;
+}
+
 export class DialogController {
   request: Request | null = null;
   private listener: (() => void) | null = null;
@@ -18,14 +31,26 @@ export class DialogController {
     this.listener = listener;
   }
 
+  /** Shows a dialog; one that is still open is cancelled, so whoever waits for it continues. */
   private show(request: Request): void {
+    const replaced = this.request;
     this.request = request;
+    if (replaced) cancel(replaced);
     this.listener?.();
   }
 
-  close(): void {
+  /** Closes `request` if it is still the open one; a dialog that replaced it stays. */
+  close(request: Request): void {
+    if (this.request !== request) return;
     this.request = null;
     this.listener?.();
+  }
+
+  cancelOpen(): void {
+    const { request } = this;
+    if (!request) return;
+    this.close(request);
+    cancel(request);
   }
 
   passphrase(mode: PassMode, hint: string, check: (values: { pass: string; next?: string; hint?: string }) => Promise<string | null>): Promise<boolean> {
@@ -78,7 +103,7 @@ function PassphraseDialog({ request, t, close }: { request: Extract<Request, { k
     </label>
   );
   return (
-    <Dialog isOpen onClose={() => close(false)} title={title} icon="lock" className="cph-dialog" canOutsideClickClose={false}>
+    <Dialog isOpen onClose={() => !busy && close(false)} title={title} icon="lock" className="cph-dialog" canOutsideClickClose={false}>
       <div className={Classes.DIALOG_BODY}>
         {mode === "create" && <p>{t.createBody}</p>}
         {mode === "adopt" && <p>{t.adoptBody}</p>}
@@ -107,7 +132,7 @@ function PassphraseDialog({ request, t, close }: { request: Extract<Request, { k
       </div>
       <div className={Classes.DIALOG_FOOTER}>
         <div className={Classes.DIALOG_FOOTER_ACTIONS}>
-          <Button text={t.cancel} onClick={() => close(false)} />
+          <Button text={t.cancel} disabled={busy} onClick={() => close(false)} />
           <Button intent="primary" text={mode === "unlock" || mode === "adopt" ? t.unlock : t.save} disabled={busy || !pass} onClick={() => void submit()} />
         </div>
       </div>
@@ -178,10 +203,11 @@ export function Dialogs({ controller, t }: { controller: DialogController; t: ()
   if (request.kind === "passphrase")
     return (
       <PassphraseDialog
+        key={keyOf(request)}
         request={request}
         t={s}
         close={(ok) => {
-          controller.close();
+          controller.close(request);
           request.resolve(ok);
         }}
       />
@@ -189,19 +215,21 @@ export function Dialogs({ controller, t }: { controller: DialogController; t: ()
   if (request.kind === "editor")
     return (
       <EditorDialog
+        key={keyOf(request)}
         request={request}
         t={s}
         close={(text) => {
-          controller.close();
+          controller.close(request);
           request.resolve(text);
         }}
       />
     );
   return (
     <ConfirmDialog
+        key={keyOf(request)}
       request={request}
       close={(choice) => {
-        controller.close();
+        controller.close(request);
         request.resolve(choice);
       }}
     />

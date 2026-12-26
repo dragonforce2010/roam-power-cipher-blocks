@@ -1,6 +1,6 @@
 {
   "name": "roam-power-cipher-blocks",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "End-to-end encrypt individual Roam blocks with a passphrase (AES-256-GCM).",
   "license": "MIT",

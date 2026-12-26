@@ -11,6 +11,9 @@ import { startInstance, stopInstance } from "./core/lifecycle";
 import { SettingsStore } from "./core/settings-store";
 import { StyleSlots } from "./core/style-slots";
 import { Toaster, toastCss } from "./core/toast";
+import { ENVELOPE_PREFIX, KEY_RECORD_PREFIX } from "./crypto";
+import { Keyring } from "./keyring";
+import type { FoundBlock } from "./ops";
 import { Renderer } from "./render";
 import { Session } from "./session";
 import { SCHEMA } from "./settings";
@@ -22,18 +25,16 @@ import { SettingsTab } from "./ui/SettingsTab";
 import css from "./ui/styles.css";
 import { hasEnvelope, Vault } from "./vault";
 
-export const VERSION = "1.0.0";
+export const VERSION = "1.0.1";
 const INSTANCE = "__roamCipherBlocks";
 const API_NAME = "roamCipherBlocks";
 
-/** Blocks whose text contains an envelope, via Roam's Datalog. */
-function findEnvelopeBlocks(): { uid: string; string: string }[] {
-  try {
-    const rows = (window.roamAlphaAPI?.q('[:find ?u ?s :where [?b :block/string ?s] [(clojure.string/includes? ?s "cipher:v1:")] [?b :block/uid ?u]]') ?? []) as [string, string][];
-    return rows.map(([uid, string]) => ({ uid, string }));
-  } catch {
-    return [];
-  }
+/** Blocks whose text contains `marker`. Throws when the graph cannot be read: "none" would mean "create a new key". */
+function findBlocks(marker: string): FoundBlock[] {
+  const roam = window.roamAlphaAPI;
+  if (!roam) throw new Error("roamAlphaAPI is not available");
+  const rows = roam.q(`[:find ?u ?s :where [?b :block/string ?s] [(clojure.string/includes? ?s "${marker}")] [?b :block/uid ?u]]`) as [string, string][];
+  return rows.map(([uid, string]) => ({ uid, string }));
 }
 
 /** If Roam's block editor is open, leave it first so Roam does not write the old text back over ours. */
@@ -69,18 +70,21 @@ function onload({ extensionAPI }: OnloadArgs) {
   lifecycle.track("vault", () => vault.lock());
   const toaster = new Toaster("cph", lifecycle);
   const dialogs = new DialogController();
-  const session = new Session(graph, store, vault, dialogs, toaster, t, findEnvelopeBlocks, () => new Vault(), settle);
+  lifecycle.track("open dialog", () => dialogs.cancelOpen());
+  const keyring = new Keyring(graph, store, () => findBlocks(KEY_RECORD_PREFIX), () => t().keyNote);
+  const session = new Session(graph, store, vault, keyring, dialogs, toaster, t, () => findBlocks(ENVELOPE_PREFIX).some((b) => hasEnvelope(b.string)), settle);
 
   mountReact(lifecycle, "dialogs", document.body.appendChild(document.createElement("div")), React.createElement(Dialogs, { controller: dialogs, t }), "data-cph-root");
 
   const renderer = new Renderer(
     vault,
-    { unlock: () => void session.ensureUnlocked(), edit: (uid) => void session.edit(uid), lock: () => session.lock(), t },
+    { unlock: () => void session.ensureUnlocked(), edit: (uid, envelope) => void session.edit(uid, envelope), lock: () => session.lock(), t },
     (text, el) => {
       const render = window.roamAlphaAPI?.ui.components.renderString;
       if (render) void render({ string: text, el });
       else el.textContent = text;
     },
+    (uid) => graph.block(uid)?.string ?? null,
   );
   lifecycle.track("renderer", () => renderer.restoreAll());
   renderer.scan();
@@ -132,11 +136,11 @@ function onload({ extensionAPI }: OnloadArgs) {
     } },
     { label: "Cipher Blocks: Encrypt focused block", run: async () => {
       const uid = focused();
-      if (uid) await session.encrypt(uid, false);
+      if (uid) await session.encrypt([uid], false);
     } },
     { label: "Cipher Blocks: Encrypt focused block and children", run: async () => {
       const uid = focused();
-      if (uid) await session.encrypt(uid, true);
+      if (uid) await session.encrypt([uid], true);
     } },
     { label: "Cipher Blocks: Decrypt focused block permanently", run: async () => {
       const uid = focused();
@@ -146,8 +150,8 @@ function onload({ extensionAPI }: OnloadArgs) {
   ]);
   const has = (context: RoamBlockContext) => hasEnvelope(context["block-string"]);
   registerBlockMenu(lifecycle, [
-    { label: "Cipher Blocks: Encrypt block", run: (c) => session.encrypt(c["block-uid"], false).then(() => undefined), when: (c) => !c["read-only?"] && !has(c) && !!c["block-string"].trim() },
-    { label: "Cipher Blocks: Encrypt block and children", run: (c) => session.encrypt(c["block-uid"], true).then(() => undefined), when: (c) => !c["read-only?"] },
+    { label: "Cipher Blocks: Encrypt block", run: (c) => session.encrypt([c["block-uid"]], false).then(() => undefined), when: (c) => !c["read-only?"] && !has(c) && !!c["block-string"].trim() },
+    { label: "Cipher Blocks: Encrypt block and children", run: (c) => session.encrypt([c["block-uid"]], true).then(() => undefined), when: (c) => !c["read-only?"] },
     { label: "Cipher Blocks: Edit encrypted block", run: (c) => session.edit(c["block-uid"]).then(() => undefined), when: (c) => !c["read-only?"] && has(c) },
     { label: "Cipher Blocks: Decrypt permanently", run: (c) => session.decrypt(c["block-uid"]).then(() => undefined), when: (c) => !c["read-only?"] && has(c) },
   ]);
@@ -156,8 +160,7 @@ function onload({ extensionAPI }: OnloadArgs) {
       label: "Cipher Blocks: Encrypt selected blocks",
       run: async () => {
         const uids = window.roamAlphaAPI?.ui.multiselect?.getSelected().map((s) => s["block-uid"]) ?? [];
-        if (!uids.length || !(await session.ensureUnlocked())) return;
-        for (const uid of uids) await session.ops.encryptBlock(uid, false);
+        if (uids.length) await session.encrypt(uids, false);
       },
     },
   ]);
@@ -172,7 +175,7 @@ function onload({ extensionAPI }: OnloadArgs) {
     unlocked: () => vault.unlocked,
     lock: () => session.lock(),
     /** Scripting / tests: unlock without the dialog. Returns "ok" or "wrong-passphrase". */
-    unlock: (passphrase: string) => vault.unlock(passphrase, store.get("verifier")),
+    unlock: async (passphrase: string) => ((await session.unlockWith(passphrase)) ? "ok" : "wrong-passphrase"),
     encrypt: (uid: string, withChildren = false) => session.ops.encryptBlock(uid, withChildren),
   };
   (window as unknown as Record<string, unknown>)[API_NAME] = publicApi;

@@ -1,28 +1,19 @@
 /**
- * The unlocked session. Keys are non-extractable CryptoKeys kept only in memory, one per
- * salt; the passphrase is held (in memory) only while unlocked so envelopes that carry a
- * different salt can still be opened. Locking drops both.
+ * The unlocked session: the graph's data key as a non-extractable CryptoKey, kept only in
+ * memory. The passphrase itself is never kept. Locking drops the key.
+ *
+ * Normally there is one key. Two devices that both set up the extension before they synced
+ * can leave two; every key the passphrase opens is held so all blocks stay readable, and the
+ * first one encrypts.
  */
-import { decryptWith, deriveKey, encryptWith, ENVELOPES, IntegrityError, ITERATIONS_V1, parseEnvelope, randomBytes, toBase64Url } from "./crypto";
-
-export const VERIFIER_TEXT = "cipher-blocks-verifier-v1";
-
-export interface VaultSettings {
-  salt: string | null;
-  verifier: string | null;
-}
-
-export type UnlockResult = "ok" | "wrong-passphrase";
+import { type DataKey, decryptWith, encryptWith, ENVELOPES, parseEnvelope } from "./crypto";
 
 export class Vault {
-  private keys = new Map<string, CryptoKey>();
-  private passphrase: string | null = null;
+  private keys: DataKey[] = [];
   private readonly listeners = new Set<() => void>();
 
-  constructor(private readonly iterations = ITERATIONS_V1) {}
-
   get unlocked(): boolean {
-    return this.passphrase !== null;
+    return this.keys.length > 0;
   }
 
   subscribe(listener: () => void): () => void {
@@ -34,59 +25,23 @@ export class Vault {
     for (const listener of [...this.listeners]) listener();
   }
 
-  private async key(salt: string): Promise<CryptoKey> {
-    if (this.passphrase === null) throw new Error("Locked");
-    let key = this.keys.get(salt);
-    if (!key) {
-      key = await deriveKey(this.passphrase, salt, this.iterations);
-      this.keys.set(salt, key);
-    }
-    return key;
-  }
-
-  /** First-time setup: new salt and a verifier envelope for checking the passphrase later. */
-  async create(passphrase: string): Promise<{ salt: string; verifier: string }> {
-    const salt = toBase64Url(randomBytes(16));
-    this.passphrase = passphrase;
-    this.keys.clear();
-    const verifier = await encryptWith(await this.key(salt), salt, VERIFIER_TEXT);
+  open(keys: DataKey[]): void {
+    this.keys = [...keys];
     this.emit();
-    return { salt, verifier };
-  }
-
-  /**
-   * Unlocks with the stored verifier, or — on a device without settings — with any envelope
-   * already in the graph (so a second passphrase can never be introduced).
-   */
-  async unlock(passphrase: string, proof: string): Promise<UnlockResult> {
-    const envelope = parseEnvelope(proof);
-    if (!envelope) throw new Error("No verifier");
-    const previous = { passphrase: this.passphrase, keys: this.keys };
-    this.passphrase = passphrase;
-    this.keys = new Map();
-    try {
-      await decryptWith(await this.key(envelope.salt), envelope);
-    } catch (error) {
-      this.passphrase = previous.passphrase;
-      this.keys = previous.keys;
-      if (error instanceof IntegrityError) return "wrong-passphrase";
-      throw error;
-    }
-    this.emit();
-    return "ok";
   }
 
   lock(): void {
-    if (this.passphrase === null && !this.keys.size) return;
-    this.passphrase = null;
-    this.keys = new Map();
+    if (!this.unlocked) return;
+    this.keys = [];
     this.emit();
   }
 
   /** Encrypts and immediately decrypts again; returns the envelope only when both agree. */
-  async encrypt(plaintext: string, salt: string): Promise<string> {
-    const envelope = await encryptWith(await this.key(salt), salt, plaintext);
-    const back = await this.decrypt(envelope);
+  async encrypt(plaintext: string): Promise<string> {
+    if (!this.unlocked) throw new Error("Locked");
+    const [primary] = this.keys;
+    const envelope = await encryptWith(primary, plaintext);
+    const back = await decryptWith(primary.key, parseEnvelope(envelope)!);
     if (back !== plaintext) throw new Error("Self-check failed: nothing was written.");
     return envelope;
   }
@@ -94,7 +49,10 @@ export class Vault {
   async decrypt(envelopeText: string): Promise<string> {
     const envelope = parseEnvelope(envelopeText);
     if (!envelope) throw new Error("Not an encrypted block");
-    return decryptWith(await this.key(envelope.salt), envelope);
+    if (!this.unlocked) throw new Error("Locked");
+    const found = this.keys.find((k) => k.id === envelope.keyId);
+    if (!found) throw new Error("This text was encrypted with a different key.");
+    return decryptWith(found.key, envelope);
   }
 
   /** Replaces every envelope in a block string with its plaintext. */

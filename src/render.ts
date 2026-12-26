@@ -1,5 +1,5 @@
 /**
- * Replaces rendered envelopes (inline `code` starting with "cipher:v1:") wherever Roam shows
+ * Replaces rendered envelopes (inline `code` starting with "cipher:v2:") wherever Roam shows
  * block text — main window, sidebar, linked references, ((block refs)), embeds — with a pill:
  * locked → "🔒 Encrypted · Unlock"; unlocked → the decrypted text, read-only.
  * The original <code> is only hidden, so removing the pill restores Roam's own rendering.
@@ -12,17 +12,24 @@ const DONE = "data-cph-done";
 
 export interface RenderCallbacks {
   unlock: () => void;
-  edit: (uid: string) => void;
+  edit: (uid: string, envelope: string) => void;
   lock: () => void;
   t: () => { encrypted: string; unlock: string; edit: string; lock: string; integrity: string };
 }
 
-/** The uid of the block that owns this rendered element (the referenced block for ((refs))). */
-export function ownerUid(el: Element): string | null {
+/**
+ * The uid of the block that owns this rendered element (the referenced block for ((refs))).
+ * Roam's input ids are `block-input-<window>-<uid>`, and both parts may contain hyphens, so
+ * every possible split is tried and `owns` (does that block hold this envelope?) decides.
+ */
+export function ownerUid(el: Element, owns: (uid: string) => boolean): string | null {
   const ref = el.closest<HTMLElement>(".rm-block-ref[data-uid]");
   if (ref?.dataset.uid) return ref.dataset.uid;
-  const input = el.closest<HTMLElement>("[id^='block-input-']");
-  if (input) return input.id.slice(-9);
+  const id = el.closest<HTMLElement>("[id^='block-input-']")?.id.slice("block-input-".length) ?? "";
+  for (let dash = id.indexOf("-"); dash >= 0; dash = id.indexOf("-", dash + 1)) {
+    const uid = id.slice(dash + 1);
+    if (uid && owns(uid)) return uid;
+  }
   return null;
 }
 
@@ -33,6 +40,7 @@ export class Renderer {
     private readonly vault: Vault,
     private readonly callbacks: RenderCallbacks,
     private readonly renderString: (text: string, el: HTMLElement) => void,
+    private readonly blockText: (uid: string) => string | null,
   ) {}
 
   /** Finds envelopes that are not yet replaced and adds pills next to them. */
@@ -103,10 +111,10 @@ export class Renderer {
     text.className = "cph-plain";
     this.renderString(plain, text);
     pill.append(text);
-    const uid = ownerUid(pill);
+    const uid = ownerUid(pill, (candidate) => this.blockText(candidate)?.includes(envelope) ?? false);
     const actions = document.createElement("span");
     actions.className = "cph-pill-actions";
-    if (uid) actions.append(button(t.edit, () => this.callbacks.edit(uid)));
+    if (uid) actions.append(button(t.edit, () => this.callbacks.edit(uid, envelope)));
     actions.append(button(t.lock, this.callbacks.lock));
     pill.append(actions);
   }
