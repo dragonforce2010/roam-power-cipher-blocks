@@ -172,6 +172,51 @@ describe("the wrapped key is kept in the settings and in the graph (Depot #1578)
   });
 });
 
+describe("two keys, and the first one's graph copy is gone (Depot #1578)", () => {
+  const PASS_B = "the other passphrase";
+  let keyA: string;
+  let keyB: string;
+  let a: string;
+  let b: string;
+
+  /** The settings hold key A, whose block was deleted; the graph holds only key B. */
+  beforeEach(async () => {
+    [a] = await encrypted("from A");
+    keyA = store.get("wrappedKey");
+    const textA = g.textOf(a)!;
+    const roamA = newSession();
+    g = new FakeGraph();
+    newSession();
+    dialogs.answers = { pass: PASS_B, confirm: go };
+    [b] = g.children(g.page("P", ["from B"])).map((x) => x.uid);
+    await session.encrypt([b], false);
+    keyB = store.get("wrappedKey");
+    a = g.add(g.pageUidByTitle("P")!, textA);
+    newSession(roamA);
+    store.set("wrappedKey", keyA);
+  });
+
+  it("unlocking with the second key saves the first one in the graph before replacing it", async () => {
+    dialogs.answers = { pass: PASS_B };
+    expect(await session.ensureUnlocked()).toBe(true);
+    expect(await read(b)).toBe("from B");
+    expect(store.get("wrappedKey")).toBe(keyB);
+    expect(keyBlocks().map((x) => x.string).sort()).toEqual([keyA, keyB].sort());
+    session.lock();
+    dialogs.answers = { pass: PASS };
+    expect(await session.ensureUnlocked()).toBe(true);
+    expect(await read(a)).toBe("from A");
+  });
+
+  it("keeps the first key in the settings when it cannot be saved in the graph", async () => {
+    g.createBlock = async () => Promise.reject(new Error("offline"));
+    dialogs.answers = { pass: PASS_B };
+    expect(await session.ensureUnlocked()).toBe(true);
+    expect(await read(b)).toBe("from B");
+    expect(store.get("wrappedKey")).toBe(keyA);
+  });
+});
+
 describe("change passphrase (Depot #1578)", () => {
   const change = async () => {
     dialogs.answers = { pass: PASS, next: "new passphrase 2", hint: "" };

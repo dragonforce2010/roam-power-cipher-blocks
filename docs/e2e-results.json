@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-30T17:49:33.021Z",
+  "date": "2026-12-30T19:38:04.729Z",
   "results": [
     {
       "name": "installs as developer extension",
@@ -24,7 +24,7 @@
     {
       "name": "setup keeps the wrapped key on a page in the graph, under a note (Depot #1578)",
       "ok": true,
-      "detail": "[{\"uid\":\"bO8qM7p0c\",\"string\":\"此页保存 Cipher Blocks 扩展的密钥，请不要编辑或删除。下面的密钥已用你的口令锁住；重装扩展后，需要它才能打开加密块。\"},{\"uid\":\"AsB1xXOVE\",\"string\":\"`cipher-key:v1:nALqHeTO54rRshRv:1:iKREmmyMSnihAl-vwp8lZw:tHDv868CCK-03puB:VGFAX85U116Rkg0O90bVfhlKNvmhdkhm20Y-2JdYfzzyJJTaU3fEoFYdHqqzZc5O`\"}]"
+      "detail": "[{\"uid\":\"G3wtDU3tG\",\"string\":\"此页保存 Cipher Blocks 扩展的密钥，请不要编辑或删除。下面的密钥已用你的口令锁住；重装扩展后，需要它才能打开加密块。\"},{\"uid\":\"DhMX8uqbc\",\"string\":\"`cipher-key:v1:JP6WVwK-a9XxT5_W:1:mqRLBRDltIEGEHosn-weRA:7D_041ODZR_IOh7O:h7tUzPKnJ-ed99XZ-TiG2cGjFhbxL331ch_4Z_xdzrV8dWrIaSHV_qa8cK7MIUc2`\"}]"
     },
     {
       "name": "encrypts the block and its child",
@@ -34,12 +34,12 @@
     {
       "name": "the graph stores only envelopes, no plaintext (AC-1)",
       "ok": true,
-      "detail": "{\":block/children\":[{\":block/string\":\"`cipher:v2:nALqHeTO54rRshRv:5E7Kc9TdQGmUlCbK:2B9TpdXdanwdFX3CUoGuI0okDW4EzZcBl6NXec96F0rp7y_HvKs`\"}],\":block/string\":\"`cip"
+      "detail": "{\":block/children\":[{\":block/string\":\"`cipher:v2:JP6WVwK-a9XxT5_W:f6FKJNDQd_szjs8n:Aw8bVDlJmqZmWITekMNftXtbWgxbN6M1iBTJGvuKoHSZTVFZKyg`\"}],\":block/string\":\"`cip"
     },
     {
       "name": "encrypting creates no pages (AC-6)",
       "ok": true,
-      "detail": "{\"before\":188,\"after\":188,\"graphBefore\":188}"
+      "detail": "{\"before\":197,\"after\":197,\"graphBefore\":197}"
     },
     {
       "name": "unlocked: the page shows the decrypted text in place",
@@ -64,7 +64,7 @@
     {
       "name": "disabled: data stays encrypted and Roam shows the raw envelope (AC-3)",
       "ok": true,
-      "detail": "{\"str\":\"`cipher:v2:nALqHeTO54rRshRv:1kR6zK76W2wwz1H3:bMl8z4kdspWE_kUlIlXtSYV-P-lbSntJV6sahHiZLtJr9Jyt_o2Mc4Fi3qQUTkUnZbPlTWzjco_4xCACBt684V2Ga8pdDzc8GHkqAlHUZAuVl48`\",\"pills\":0,\"code\":true}"
+      "detail": "{\"str\":\"`cipher:v2:JP6WVwK-a9XxT5_W:jwim4qbiVSlIb2Rw:xQzeZdgH4myy_ym_IU5mjZJeR0Ic4Z_y73uGGV0KZVctKoiMOhRbyNto0KFJqzpKyZcEmdAS4TYpJ4bMGisOOIsDhMBnNFYoL7iIIhbw838YkT0`\",\"pills\":0,\"code\":true}"
     },
     {
       "name": "re-enabled + passphrase: the same blocks decrypt again",
@@ -89,7 +89,7 @@
     {
       "name": "Encrypt block and children leaves no readable text next to an envelope (Depot #1578)",
       "ok": true,
-      "detail": "{\"result\":{\"encrypted\":2,\"skipped\":0,\"left\":0},\"text\":\"`cipher:v2:nALqHeTO54rRshRv:RB6otjTpKM1Z_TLR:v4xCus18cjtBU7odr3NQRFVXgdzegHH5JHHOnUhaKwulYqs8WNGGvWZnDV-w4xidPSUwRO0YeCotIldcwRgb_ZDY0gEiwVWZ`\",\"child\":\"OUexYtDLy\",\"mixedShown\":\"Readable remark door code 4444, side entrance at the end\"}"
+      "detail": "{\"result\":{\"encrypted\":2,\"skipped\":0,\"left\":0},\"text\":\"`cipher:v2:JP6WVwK-a9XxT5_W:VcnGbv6weV5SWsHg:kNhQwcwgbubixGxtaAf0WBA6CjhfOvK9dzKAU3c8q-1nnPgQFVcoMbZgMpTAybvJWMXtCL52n74DIZSvSJndVKaerRDsiYQF`\",\"child\":\"0dAJNlfRe\",\"mixedShown\":\"Readable remark door code 4444, side entrance at the end\"}"
     },
     {
       "name": "Encrypt selected blocks is in the multi-select menu",
@@ -99,7 +99,7 @@
     {
       "name": "the real menu entry warns first, then encrypts every selected block (Depot #1578)",
       "ok": true,
-      "detail": "{\"selected\":2,\"warned\":\"要加密 2 个已有内容的块吗？\",\"untouched\":\"Selected secret one\",\"pickedAfter\":[\"`cipher:v2:nALqHeTO5\",\"`cipher:v2:nALqHeTO5\"]}"
+      "detail": "{\"selected\":2,\"warned\":\"要加密 2 个已有内容的块吗？\",\"untouched\":\"Selected secret one\",\"pickedAfter\":[\"`cipher:v2:JP6WVwK-a\",\"`cipher:v2:JP6WVwK-a\"]}"
     },
     {
       "name": "changing the passphrase rewrites the key block and no encrypted block (Depot #1578)",
@@ -109,7 +109,7 @@
     {
       "name": "changing the passphrase keeps the notes next to a copy of the key (Depot #1578)",
       "ok": true,
-      "detail": "My backup `cipher-key:v1:nALqHeTO54rRshRv:2:HDefLuSdYMoopds_aFTXQg:fszGYQytByXz1ijL:ONc_theIh3WirfIty3XZcHCzgWYkKI9TEkLvOLQH_G49QPgS8cNZzwplzWl9QLAN` and my own notes"
+      "detail": "My backup `cipher-key:v1:JP6WVwK-a9XxT5_W:2:n6kUmHk1t-v6dCi6VCKTdw:Ynms39FsgsedZQrA:j1BcElIeUiAaiItEH97VCeDzah_V1DXMeFuBwgmHOGzm_-rEJsDMuml5ICH7gu6V` and my own notes"
     },
     {
       "name": "reinstalls",
@@ -130,6 +130,11 @@
       "name": "a missing key is reported, and Cancel creates no new one (Depot #1578)",
       "ok": true,
       "detail": "找不到这个 graph 的加密块密钥"
+    },
+    {
+      "name": "unlocking with one key saves the other one in the graph before replacing it (Depot #1578)",
+      "ok": true,
+      "detail": "{\"withFirst\":\"ok\",\"withB\":\"ok\",\"copies\":2}"
     },
     {
       "name": "disable leaves no styles, nodes, classes or API",

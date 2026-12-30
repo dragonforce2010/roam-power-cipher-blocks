@@ -25,7 +25,7 @@ import { SettingsTab } from "./ui/SettingsTab";
 import css from "./ui/styles.css";
 import { hasEnvelope, readableText, Vault } from "./vault";
 
-export const VERSION = "1.0.3";
+export const VERSION = "1.0.4";
 const INSTANCE = "__roamCipherBlocks";
 const API_NAME = "roamCipherBlocks";
 

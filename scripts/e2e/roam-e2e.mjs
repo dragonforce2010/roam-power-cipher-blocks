@@ -295,7 +295,29 @@ export async function run({ page, c, H, mediaDir }) {
   await H.clickStable(page, ".cph-dialog .bp3-dialog-footer .bp3-button:not(.bp3-intent-danger)", "cancel");
   await page.waitForTimeout(500);
   c.check("a missing key is reported, and Cancel creates no new one (Depot #1578)", /missing|找不到/.test(missing) && (await records()).length === 0, missing);
+
+  // Two keys: a new key B lives only in the settings, the first key only in the graph. Unlocking
+  // with the first one used to replace B in the settings and erase its last copy.
+  await page.click(".cph-topbar .bp3-button", { label: "open lock dialog to create another key" });
+  await H.waitFor(page, () => !!document.querySelector(".cph-dialog"), undefined, 8000);
+  await page.waitForTimeout(500);
+  await H.clickStable(page, ".cph-dialog .bp3-dialog-footer .bp3-intent-danger", "create a new key");
+  await submitPassphrases([PASSPHRASE, PASSPHRASE]);
+  await H.waitFor(page, (api) => window[api].unlocked(), API, 15000);
+  await page.waitForTimeout(800);
+  const [keyB] = await records();
+  await page.evaluate((api) => window[api].lock(), API);
+  await page.evaluate((uid) => window.roamAlphaAPI.data.block.delete({ block: { uid } }), keyB.uid);
   await page.evaluate(([parent, string]) => window.roamAlphaAPI.data.block.create({ location: { "parent-uid": parent, order: "last" }, block: { string } }), [keyPage, lost.string]);
+  await page.waitForTimeout(800);
+  const withFirst = await page.evaluate(([api, pass]) => window[api].unlock(pass), [API, NEXT_PASSPHRASE]);
+  await page.waitForTimeout(800);
+  const both = (await records()).map((r) => r.string);
+  await page.evaluate((api) => window[api].lock(), API);
+  const withB = await page.evaluate(([api, pass]) => window[api].unlock(pass), [API, PASSPHRASE]);
+  await page.evaluate((api) => window[api].lock(), API);
+  c.check("unlocking with one key saves the other one in the graph before replacing it (Depot #1578)", withFirst === "ok" && withB === "ok" && both.length === 2 && both.includes(lost.string) && both.includes(keyB.string), { withFirst, withB, copies: both.length });
+  for (const r of await records()) if (r.string === keyB.string) await page.evaluate((uid) => window.roamAlphaAPI.data.block.delete({ block: { uid } }), r.uid);
 
   await H.teardownChecks(page, c, { slug: SLUG, prefix: PREFIX, apiName: API, expectedRoots: 2 });
 }

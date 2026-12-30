@@ -74,6 +74,17 @@ export class Keyring {
     await saved(await this.graph.createBlock(page, "last", { string: record.text }));
   }
 
+  /**
+   * The settings hold one key. Before `next` takes the place of another key there, that key must be
+   * in the graph, or replacing it would erase its last copy. Throws when it cannot be saved.
+   */
+  private async keepReplaced(next: KeyRecord): Promise<void> {
+    const stored = this.stored();
+    if (!stored || stored.keyId === next.keyId) return;
+    if (this.graphCopies().some((c) => c.record.keyId === stored.keyId && c.record.revision >= stored.revision)) return;
+    await this.writeToGraph(stored);
+  }
+
   async create(passphrase: string): Promise<DataKey[]> {
     const { record, dataKey } = await createDataKey(passphrase, this.iterations);
     await this.writeToGraph(record);
@@ -95,8 +106,9 @@ export class Keyring {
     const [primary] = opened;
     let repairError: unknown = null;
     if (newest(primary.record)) {
-      if (this.stored()?.text !== primary.record.text) this.store.set("wrappedKey", primary.record.text);
       try {
+        await this.keepReplaced(primary.record);
+        if (this.stored()?.text !== primary.record.text) this.store.set("wrappedKey", primary.record.text);
         await this.writeToGraph(primary.record);
       } catch (error) {
         repairError = error;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4 — 2026-12-30
+
+- Fixed: with two keys, unlocking with the second could erase the last copy of the first one. A key is now saved on the key page, and checked, before another key takes its place in the settings.
+
 ## 1.0.3 — 2026-12-30
 
 - Fixed: locking left the text of an open editor on screen. It is now hidden, and the draft comes back when you unlock in the same window.
