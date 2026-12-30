@@ -132,6 +132,45 @@ export async function run({ page, c, H, mediaDir }) {
   const texts = await page.evaluate((uid) => [...document.querySelectorAll(`[id$="${uid}"] .cph-plain`)].map((e) => e.textContent), custom);
   c.check("Edit on the second pill of a custom-uid block changes only that text (Depot #1578)", editing === "alarm code 2222" && texts.join("|") === "door code 1111|alarm code 3333" && twoBefore.split("` and `")[0] === twoAfter.split("` and `")[0], { editing, texts });
 
+  // Locking with the editor open hides the text and keeps the draft (Depot #1578, second review).
+  const setField = (selector, value) => page.evaluate(([selector, value]) => {
+    const el = document.querySelector(selector);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value").set.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }, [selector, value]);
+  await page.evaluate((uid) => document.querySelectorAll(`[id$="${uid}"] .cph-pill--open`)[0].querySelector(".cph-pill-action").click(), custom);
+  await H.waitFor(page, () => !!document.querySelector(".cph-dialog textarea"), undefined, 8000);
+  await setField(".cph-dialog textarea", "door code 4444, side entrance");
+  await page.evaluate((api) => window[api].lock(), API);
+  await page.waitForTimeout(600);
+  const hidden = await page.evaluate(() => ({ dialog: document.querySelector(".cph-dialog")?.textContent ?? "", html: document.body.innerHTML.includes("side entrance"), fields: [...document.querySelectorAll("textarea")].some((e) => e.value.includes("side entrance")) }));
+  c.check("locking hides the open editor's text and says the draft is kept (Depot #1578)", /draft is kept|草稿保留/.test(hidden.dialog) && !hidden.html && !hidden.fields, hidden);
+  if (mediaDir) await H.lightAndDark(page, `${mediaDir}/e2e-editor-locked`);
+  await setField(".cph-dialog input[type=password]", PASSPHRASE);
+  await H.clickStable(page, ".cph-dialog .bp3-dialog-footer .bp3-intent-primary", "unlock in the editor");
+  await H.waitFor(page, () => !!document.querySelector(".cph-dialog textarea"), undefined, 15000);
+  const draft = await page.evaluate(() => document.querySelector(".cph-dialog textarea")?.value);
+  if (mediaDir) await H.lightAndDark(page, `${mediaDir}/e2e-editor`);
+  await H.clickStable(page, ".cph-dialog .bp3-dialog-footer .bp3-intent-primary", "save the draft");
+  await H.waitFor(page, (uid) => [...document.querySelectorAll(`[id$="${uid}"] .cph-plain`)].some((e) => e.textContent.includes("4444")), custom, 8000);
+  const resumed = await page.evaluate((uid) => [...document.querySelectorAll(`[id$="${uid}"] .cph-plain`)].map((e) => e.textContent).join("|"), custom);
+  c.check("unlocking brings the draft back and it can be saved (Depot #1578)", draft === "door code 4444, side entrance" && resumed === "door code 4444, side entrance|alarm code 3333", { draft, resumed });
+
+  // Readable text next to an envelope is encrypted too when the parent is encrypted (Depot #1578).
+  const mixed = await page.evaluate(async ([api, parent, source]) => {
+    const roam = window.roamAlphaAPI;
+    const envelope = /`cipher:v2:[^`]+`/.exec(roam.pull("[:block/string]", [":block/uid", source])[":block/string"])[0];
+    const [top, child] = [roam.util.generateUID(), roam.util.generateUID()];
+    await roam.data.block.create({ location: { "parent-uid": parent, order: "last" }, block: { uid: top, string: "Holiday plans" } });
+    await roam.data.block.create({ location: { "parent-uid": top, order: 0 }, block: { uid: child, string: `Readable remark ${envelope} at the end` } });
+    const result = await window[api].encrypt(top, true);
+    await new Promise((r) => setTimeout(r, 800));
+    return { result, text: roam.pull("[:block/string]", [":block/uid", child])[":block/string"], child };
+  }, [API, demo.uid, custom]);
+  await H.waitFor(page, (uid) => !!document.querySelector(`[id$="${uid}"] .cph-plain`), mixed.child, 8000);
+  const mixedShown = await page.evaluate((uid) => document.querySelector(`[id$="${uid}"] .cph-plain`)?.textContent ?? "", mixed.child);
+  c.check("Encrypt block and children leaves no readable text next to an envelope (Depot #1578)", mixed.result.encrypted === 2 && mixed.result.left === 0 && /^`cipher:v2:[^`]+`$/.test(mixed.text) && mixedShown === "Readable remark door code 4444, side entrance at the end", { ...mixed, mixedShown });
+
   // "Encrypt selected blocks" through Roam's own multi-select menu: Roam clears the selection
   // before the callback runs, so only a click on the real entry proves it works (Depot #1578).
   await page.evaluate(([api, pass]) => window[api].unlock(pass), [API, PASSPHRASE]);
@@ -197,12 +236,21 @@ export async function run({ page, c, H, mediaDir }) {
   await H.waitFor(page, () => document.querySelectorAll(".cph-dialog input[type=password]").length === 3, undefined, 8000);
   await page.waitForTimeout(500);
   if (mediaDir) await H.lightAndDark(page, `${mediaDir}/e2e-change-passphrase`);
+  const backup = await page.evaluate(async ([parent, record]) => {
+    const uid = window.roamAlphaAPI.util.generateUID();
+    await window.roamAlphaAPI.data.block.create({ location: { "parent-uid": parent, order: "last" }, block: { uid, string: `My backup ${record} and my own notes` } });
+    return uid;
+  }, [demo.uid, recordBefore.string]);
   await submitPassphrases([PASSPHRASE, NEXT_PASSPHRASE, NEXT_PASSPHRASE]);
   const closed = await H.waitFor(page, () => !document.querySelector(".cph-dialog"), undefined, 15000);
   await page.keyboard.press("Escape");
   await page.waitForTimeout(800);
   const recordsAfter = await records();
   c.check("changing the passphrase rewrites the key block and no encrypted block (Depot #1578)", closed && recordsAfter.length === 1 && recordsAfter[0].uid === recordBefore.uid && recordsAfter[0].string !== recordBefore.string && (await cipherText()) === envelopesBefore, { closed, records: recordsAfter.length });
+
+  const backupAfter = await stringOf(backup);
+  c.check("changing the passphrase keeps the notes next to a copy of the key (Depot #1578)", backupAfter === `My backup ${recordsAfter[0]?.string} and my own notes`, backupAfter);
+  await page.evaluate((uid) => window.roamAlphaAPI.data.block.delete({ block: { uid } }), backup);
 
   // Reinstall: Roam wipes the extension settings, so only the graph copy can open the blocks.
   await H.uninstall(page, SLUG);
@@ -221,7 +269,7 @@ export async function run({ page, c, H, mediaDir }) {
   await H.waitFor(page, (api) => window[api].unlocked(), API, 15000);
   await H.waitFor(page, () => document.querySelectorAll(".roam-article .cph-pill--open").length >= 4, undefined, 8000);
   const afterReinstall = await page.evaluate(() => [...document.querySelectorAll(".roam-article .cph-plain")].map((e) => e.textContent).join("|"));
-  c.check("after a reinstall the settings are empty and the graph copy opens every block (Depot #1578)", /already has encrypted blocks|已经有加密块/.test(title) && /Therapy notes/.test(afterReinstall) && /door code 1111/.test(afterReinstall) && /alarm code 3333/.test(afterReinstall), { title, afterReinstall });
+  c.check("after a reinstall the settings are empty and the graph copy opens every block (Depot #1578)", /already has encrypted blocks|已经有加密块/.test(title) && /Therapy notes/.test(afterReinstall) && /door code 4444/.test(afterReinstall) && /alarm code 3333/.test(afterReinstall), { title, afterReinstall });
   c.check("the old passphrase no longer opens the blocks", oldRejected);
 
   await page.evaluate((title) => window.roamAlphaAPI.ui.mainWindow.openPage({ page: { title } }), KEY_PAGE);

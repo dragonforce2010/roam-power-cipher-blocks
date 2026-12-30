@@ -48,7 +48,7 @@ export class Session {
 
   private async askToUnlock(): Promise<boolean> {
     const known = this.keyring.inSettings;
-    const ok = await this.dialogs.passphrase(known ? "unlock" : "adopt", this.store.get("hint"), ({ pass }) => this.guarded(async () => ((await this.unlockWith(pass)) ? null : this.t().wrong)));
+    const ok = await this.dialogs.passphrase(known ? "unlock" : "adopt", this.store.get("hint"), ({ pass }) => this.unlockDraft(pass));
     return ok && this.vault.unlocked;
   }
 
@@ -93,6 +93,11 @@ export class Session {
     return true;
   }
 
+  /** Unlock from inside the editor, which stays open; returns the error to show, or null. */
+  unlockDraft(passphrase: string): Promise<string | null> {
+    return this.guarded(async () => ((await this.unlockWith(passphrase)) ? null : this.t().wrong));
+  }
+
   lock(): void {
     if (!this.vault.unlocked) return;
     this.vault.lock();
@@ -122,29 +127,36 @@ export class Session {
     if (!(await this.ensureUnlocked())) return false;
     await this.settle();
     let encrypted = 0;
+    let left = 0;
     try {
-      for (const block of blocks) encrypted += (await this.ops.encryptBlock(block.uid, withChildren)).encrypted;
+      for (const block of blocks) {
+        const result = await this.ops.encryptBlock(block.uid, withChildren);
+        encrypted += result.encrypted;
+        left += result.left;
+      }
     } catch (error) {
       this.fail(error);
       return false;
     }
-    this.toaster.show({ message: encrypted ? fill(t.encryptedToast, { n: encrypted }) : t.nothingToEncrypt, intent: encrypted ? "success" : "warning" });
+    const done = encrypted ? fill(t.encryptedToast, { n: encrypted }) : "";
+    if (left) this.toaster.show({ message: [done, fill(t.leftToast, { n: left })].filter(Boolean).join(t.sentenceGap), intent: "warning", timeoutMs: 12_000 });
+    else this.toaster.show({ message: done || t.nothingToEncrypt, intent: encrypted ? "success" : "warning" });
     return encrypted > 0;
   }
 
   async createNew(parentUid: string, order: number | "last"): Promise<boolean> {
     if (!parentUid || !(await this.ensureUnlocked())) return false;
     const t = this.t();
-    const text = await this.dialogs.editor(t.newTitle, "", t.newBody);
-    if (!text) return false;
-    try {
-      await this.ops.createEncrypted(parentUid, order, text);
-      this.toaster.show({ message: fill(t.encryptedToast, { n: 1 }), intent: "success" });
-      return true;
-    } catch (error) {
-      this.fail(error);
-      return false;
-    }
+    let created = false;
+    const save = (text: string) =>
+      this.guarded(async () => {
+        await this.ops.createEncrypted(parentUid, order, text);
+        created = true;
+        this.toaster.show({ message: fill(t.encryptedToast, { n: 1 }), intent: "success" });
+        return null;
+      });
+    await this.dialogs.editor(t.newTitle, "", save, t.newBody);
+    return created;
   }
 
   /** Edits the given envelope of a block (the pill that was clicked), or its first one. */
@@ -154,11 +166,17 @@ export class Session {
     try {
       const target = envelope ?? this.ops.firstEnvelope(uid);
       const current = await this.vault.decrypt(target);
-      const text = await this.dialogs.editor(t.editorTitle, current);
-      if (text === null || text === current) return false;
-      await this.settle();
-      await this.ops.rewrite(uid, target, text);
-      return true;
+      let written = false;
+      const save = (text: string) =>
+        this.guarded(async () => {
+          if (text === current) return null;
+          await this.settle();
+          await this.ops.rewrite(uid, target, text);
+          written = true;
+          return null;
+        });
+      await this.dialogs.editor(t.editorTitle, current, save);
+      return written;
     } catch (error) {
       this.fail(error);
       return false;

@@ -23,9 +23,9 @@ import { DialogController, Dialogs } from "./ui/Dialogs";
 import { settingsCss } from "./ui/settings-panel";
 import { SettingsTab } from "./ui/SettingsTab";
 import css from "./ui/styles.css";
-import { hasEnvelope, Vault } from "./vault";
+import { hasEnvelope, readableText, Vault } from "./vault";
 
-export const VERSION = "1.0.2";
+export const VERSION = "1.0.3";
 const INSTANCE = "__roamCipherBlocks";
 const API_NAME = "roamCipherBlocks";
 
@@ -74,7 +74,7 @@ function onload({ extensionAPI }: OnloadArgs) {
   const keyring = new Keyring(graph, store, () => findBlocks(KEY_RECORD_PREFIX), () => t().keyNote);
   const session = new Session(graph, store, vault, keyring, dialogs, toaster, t, () => findBlocks(ENVELOPE_PREFIX).some((b) => hasEnvelope(b.string)), settle);
 
-  mountReact(lifecycle, "dialogs", document.body.appendChild(document.createElement("div")), React.createElement(Dialogs, { controller: dialogs, t }), "data-cph-root");
+  mountReact(lifecycle, "dialogs", document.body.appendChild(document.createElement("div")), React.createElement(Dialogs, { controller: dialogs, t, vault, unlock: (pass) => session.unlockDraft(pass) }), "data-cph-root");
 
   const renderer = new Renderer(
     vault,
@@ -150,7 +150,7 @@ function onload({ extensionAPI }: OnloadArgs) {
   ]);
   const has = (context: RoamBlockContext) => hasEnvelope(context["block-string"]);
   registerBlockMenu(lifecycle, [
-    { label: "Cipher Blocks: Encrypt block", run: (c) => session.encrypt([c["block-uid"]], false).then(() => undefined), when: (c) => !c["read-only?"] && !has(c) && !!c["block-string"].trim() },
+    { label: "Cipher Blocks: Encrypt block", run: (c) => session.encrypt([c["block-uid"]], false).then(() => undefined), when: (c) => !c["read-only?"] && !!readableText(c["block-string"]) },
     { label: "Cipher Blocks: Encrypt block and children", run: (c) => session.encrypt([c["block-uid"]], true).then(() => undefined), when: (c) => !c["read-only?"] },
     { label: "Cipher Blocks: Edit encrypted block", run: (c) => session.edit(c["block-uid"]).then(() => undefined), when: (c) => !c["read-only?"] && has(c) },
     { label: "Cipher Blocks: Decrypt permanently", run: (c) => session.decrypt(c["block-uid"]).then(() => undefined), when: (c) => !c["read-only?"] && has(c) },

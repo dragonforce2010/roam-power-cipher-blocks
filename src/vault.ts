@@ -6,7 +6,7 @@
  * can leave two; every key the passphrase opens is held so all blocks stay readable, and the
  * first one encrypts.
  */
-import { type DataKey, decryptWith, encryptWith, ENVELOPES, parseEnvelope } from "./crypto";
+import { type DataKey, decryptWith, encryptWith, ENVELOPES, KEY_RECORDS, parseEnvelope } from "./crypto";
 
 export class Vault {
   private keys: DataKey[] = [];
@@ -66,5 +66,8 @@ export class Vault {
     return out + text.slice(last);
   }
 }
+
+/** What anyone can read in a block string: the text without its envelopes and key records. */
+export const readableText = (text: string) => text.replace(ENVELOPES, "").replace(KEY_RECORDS, "").trim();
 
 export const hasEnvelope = (text: string) => parseEnvelope(text) !== null;

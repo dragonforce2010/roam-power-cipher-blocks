@@ -27,7 +27,7 @@
 
 1. Run **Cipher Blocks: New encrypted block** (or right-click a bullet → **Encrypt block**). The first time, set a passphrase (8+ characters).
 2. Unlocked, encrypted blocks show their text with a violet edge; hover for **Edit** and **Lock**.
-3. Click the lock in the top bar to lock now. Locking removes every decrypted word from the page.
+3. Click the lock in the top bar to lock now. Locking removes every decrypted word from the page; an open editor keeps your draft until you unlock.
 
 ![demo](docs/media/demo.gif)
 

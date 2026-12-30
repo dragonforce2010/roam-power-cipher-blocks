@@ -6,7 +6,7 @@
  * is lost afterwards, the graph copy has the higher revision and the next unlock restores it.
  */
 import type { FoundBlock } from "./ops";
-import { createDataKey, type DataKey, type KeyRecord, ITERATIONS_V1, openKeyRecord, parseKeyRecord, rewrapKeyRecord } from "./crypto";
+import { createDataKey, type DataKey, type KeyRecord, ITERATIONS_V1, openKeyRecord, parseKeyRecord, parseKeyRecords, rewrapKeyRecord } from "./crypto";
 import { type Graph, waitForGraph } from "./core/graph";
 import type { SettingsStore } from "./core/settings-store";
 import type { Settings } from "./settings";
@@ -32,10 +32,7 @@ export class Keyring {
   ) {}
 
   private graphCopies(): { uid: string; record: KeyRecord }[] {
-    return this.findKeyBlocks().flatMap(({ uid, string }) => {
-      const record = parseKeyRecord(string);
-      return record ? [{ uid, record }] : [];
-    });
+    return this.findKeyBlocks().flatMap(({ uid, string }) => parseKeyRecords(string).map((record) => ({ uid, record })));
   }
 
   private stored(): KeyRecord | null {
@@ -56,15 +53,19 @@ export class Keyring {
     return this.stored() !== null;
   }
 
-  /** Writes the record and reads it back; throws unless the graph really holds it. */
+  /**
+   * Writes the record and reads it back; throws unless the graph really holds it. In a block that
+   * also has other text, such as the user's own notes, only the record is replaced.
+   */
   private async writeToGraph(record: KeyRecord): Promise<void> {
     const saved = async (uid: string) => {
-      if (!(await waitForGraph(() => this.graph.block(uid)?.string === record.text))) throw new Error("The key could not be saved in the graph.");
+      if (!(await waitForGraph(() => this.graph.block(uid)?.string.includes(record.text)))) throw new Error("The key could not be saved in the graph.");
     };
     const copies = this.graphCopies().filter((c) => c.record.keyId === record.keyId);
     for (const copy of copies) {
       if (copy.record.text === record.text) continue;
-      await this.graph.updateBlock(copy.uid, { string: record.text });
+      const text = this.graph.block(copy.uid)?.string ?? "";
+      if (text.includes(copy.record.text)) await this.graph.updateBlock(copy.uid, { string: text.split(copy.record.text).join(record.text) });
       await saved(copy.uid);
     }
     if (copies.length) return;

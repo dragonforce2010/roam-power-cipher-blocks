@@ -18,6 +18,8 @@ export const KEY_RECORD_PREFIX = "cipher-key:v1:";
 /** 32 key bytes + 16 tag bytes = 64 base64url characters. */
 export const KEY_RECORD = /`cipher-key:v1:([A-Za-z0-9_-]{16}):(\d{1,9}):([A-Za-z0-9_-]{22}):([A-Za-z0-9_-]{16}):([A-Za-z0-9_-]{64})`/;
 
+export const KEY_RECORDS = new RegExp(KEY_RECORD.source, "g");
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const AES = { name: "AES-GCM", length: 256 } as const;
@@ -92,10 +94,14 @@ export interface KeyRecord {
   text: string;
 }
 
+const toRecord = (match: RegExpMatchArray): KeyRecord => ({ keyId: match[1], revision: Number(match[2]), salt: match[3], iv: match[4], wrapped: match[5], text: match[0] });
+
 export function parseKeyRecord(text: string): KeyRecord | null {
   const match = KEY_RECORD.exec(text);
-  return match ? { keyId: match[1], revision: Number(match[2]), salt: match[3], iv: match[4], wrapped: match[5], text: match[0] } : null;
+  return match && toRecord(match);
 }
+
+export const parseKeyRecords = (text: string): KeyRecord[] => [...text.matchAll(KEY_RECORDS)].map(toRecord);
 
 async function wrappingKey(passphrase: string, salt: string, iterations: number): Promise<CryptoKey> {
   const material = await crypto.subtle.importKey("raw", encoder.encode(passphrase.normalize("NFC")), "PBKDF2", false, ["deriveKey"]);

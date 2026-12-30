@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.3 — 2026-12-30
+
+- Fixed: locking left the text of an open editor on screen. It is now hidden, and the draft comes back when you unlock in the same window.
+- Fixed: a draft was lost when the vault locked before it was saved, or when saving failed. The editor now stays open until the text is written.
+- Fixed: “Encrypt block and children” silently skipped readable text next to encrypted text. That text is now encrypted too, and you are told when a block cannot be fully encrypted.
+- Fixed: changing the passphrase replaced a whole block that contained a copy of the key and other text. Only the key is replaced now.
+- Fixed: encrypting or decrypting could overwrite an edit that arrived in the meantime.
+
 ## 1.0.2 — 2026-12-26
 
 - Fixed: “Encrypt selected blocks” in the multi-select menu did nothing, because Roam clears the selection before the command runs.

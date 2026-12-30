@@ -19,14 +19,24 @@ class ScriptedDialogs {
   passModes: PassMode[] = [];
   answers: { pass?: string; next?: string; hint?: string; editor?: string | null; confirm?: { id: string; checked: boolean } | null } = {};
   errors: (string | null)[] = [];
+  /** Runs while the editor is open, before each save. */
+  beforeSave: () => void = () => undefined;
+  saves: (string | null)[] = [];
   async passphrase(mode: PassMode, _hint: string, check: (v: { pass: string; next?: string; hint?: string }) => Promise<string | null>) {
     this.passModes.push(mode);
     const error = await check({ pass: this.answers.pass ?? "", next: this.answers.next, hint: this.answers.hint });
     this.errors.push(error);
     return error === null;
   }
-  async editor() {
-    return this.answers.editor ?? null;
+  /** Saves the scripted text, and once more when the first attempt fails. */
+  async editor(_title: string, _initial: string, save: (text: string) => Promise<string | null>) {
+    if (this.answers.editor == null) return;
+    for (let i = 0; i < 2; i++) {
+      this.beforeSave();
+      this.saves.push(await save(this.answers.editor));
+      if (this.saves.at(-1) === null) return;
+      await session.unlockDraft(this.answers.pass ?? "");
+    }
   }
   async confirm() {
     return this.answers.confirm ?? null;
@@ -277,5 +287,65 @@ describe("edit and decrypt", () => {
     expect(await session.edit(uid, b)).toBe(true);
     expect(g.textOf(uid)).toContain(a);
     expect(await read(uid)).toBe("one and TWO");
+  });
+});
+
+// Roam Depot PR #1578, second review.
+describe("saving while the vault locks, and mixed blocks (#1578)", () => {
+  it("a save that hits a locked vault reports it and works after unlocking again", async () => {
+    const [uid] = await encrypted("old text");
+    dialogs.answers = { pass: PASS, editor: "new text" };
+    let first = true;
+    dialogs.beforeSave = () => {
+      if (first) session.lock();
+      first = false;
+    };
+    expect(await session.edit(uid)).toBe(true);
+    expect(dialogs.saves).toEqual([expect.stringContaining("Locked"), null]);
+    expect(await read(uid)).toBe("new text");
+  });
+
+  it("a new block survives a failed write as well", async () => {
+    await encrypted("setup");
+    const page = g.page("Q");
+    const create = g.createBlock.bind(g);
+    g.createBlock = async () => {
+      g.createBlock = create;
+      throw new Error("offline");
+    };
+    dialogs.answers = { pass: PASS, editor: "brand-new" };
+    expect(await session.createNew(page, "last")).toBe(true);
+    expect(dialogs.saves).toEqual(["Could not do that: offline", null]);
+    expect(await read(g.children(page)[0].uid)).toBe("brand-new");
+  });
+
+  it("a wrong passphrase in the locked editor is an error message", async () => {
+    await encrypted("x");
+    session.lock();
+    expect(await session.unlockDraft("nope")).toBe("Wrong passphrase.");
+    expect(await session.unlockDraft(PASS)).toBeNull();
+  });
+
+  it("warns when a block could not be fully encrypted", async () => {
+    const [uid] = await encrypted("child");
+    const foreign = g.textOf(uid)!.replace(/cipher:v2:.{16}/, "cipher:v2:AAAAAAAAAAAAAAAA");
+    const parent = g.children(g.page("Q", ["parent", [`readable ${foreign}`]]))[0].uid;
+    expect(await session.encrypt([parent], true)).toBe(true);
+    const toasts = document.body.textContent ?? "";
+    expect(toasts).toContain("1 block still has readable text");
+  });
+
+  it("a passphrase change replaces only the key record of a block with other text", async () => {
+    await encrypted("secret");
+    const [copy] = keyBlocks();
+    const page = g.page("My notes", ["x"]);
+    const mine = g.children(page)[0].uid;
+    g.set(mine, { string: `Backup: ${copy.string} — also call the bank, ${copy.string}` });
+    dialogs.answers = { pass: PASS, next: "another long passphrase" };
+    expect(await session.changePassphrase()).toBe(true);
+    const record = store.get("wrappedKey");
+    expect(record).not.toBe(copy.string);
+    expect(g.textOf(mine)).toBe(`Backup: ${record} — also call the bank, ${record}`);
+    expect(g.textOf(copy.uid)).toBe(record);
   });
 });

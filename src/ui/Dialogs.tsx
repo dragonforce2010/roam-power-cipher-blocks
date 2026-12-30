@@ -2,16 +2,18 @@ import { Button, Callout, Checkbox, Classes, Dialog, InputGroup, TextArea } from
 import React from "react";
 import { fill } from "../core/i18n";
 import type { Strings } from "../strings";
+import type { Vault } from "../vault";
 
 export type PassMode = "create" | "unlock" | "adopt" | "change";
 
 export type Request =
   | { kind: "passphrase"; mode: PassMode; hint: string; check: (values: { pass: string; next?: string; hint?: string }) => Promise<string | null>; resolve: (ok: boolean) => void }
-  | { kind: "editor"; title: string; body?: string; initial: string; resolve: (text: string | null) => void }
+  | { kind: "editor"; title: string; body?: string; initial: string; save: (text: string) => Promise<string | null>; resolve: () => void }
   | { kind: "confirm"; title: string; body: string[]; actions: { id: string; label: string; intent?: "primary" | "danger" }[]; checkbox?: string; resolve: (choice: { id: string; checked: boolean } | null) => void };
 
 function cancel(request: Request): void {
   if (request.kind === "passphrase") request.resolve(false);
+  else if (request.kind === "editor") request.resolve();
   else request.resolve(null);
 }
 
@@ -31,8 +33,12 @@ export class DialogController {
     this.listener = listener;
   }
 
-  /** Shows a dialog; one that is still open is cancelled, so whoever waits for it continues. */
+  /**
+   * Shows a dialog; one that is still open is cancelled, so whoever waits for it continues.
+   * An open editor holds a draft that exists nowhere else: it stays, and the new dialog is cancelled.
+   */
   private show(request: Request): void {
+    if (this.request?.kind === "editor") return cancel(request);
     const replaced = this.request;
     this.request = request;
     if (replaced) cancel(replaced);
@@ -57,8 +63,9 @@ export class DialogController {
     return new Promise((resolve) => this.show({ kind: "passphrase", mode, hint, check, resolve }));
   }
 
-  editor(title: string, initial: string, body?: string): Promise<string | null> {
-    return new Promise((resolve) => this.show({ kind: "editor", title, initial, body, resolve }));
+  /** Closes once `save` returned null (saved) or the user cancels; a message from `save` keeps it open. */
+  editor(title: string, initial: string, save: (text: string) => Promise<string | null>, body?: string): Promise<void> {
+    return new Promise((resolve) => this.show({ kind: "editor", title, initial, save, body, resolve }));
   }
 
   confirm(title: string, body: string[], actions: { id: string; label: string; intent?: "primary" | "danger" }[], checkbox?: string): Promise<{ id: string; checked: boolean } | null> {
@@ -140,28 +147,85 @@ function PassphraseDialog({ request, t, close }: { request: Extract<Request, { k
   );
 }
 
-function EditorDialog({ request, t, close }: { request: Extract<Request, { kind: "editor" }>; t: Strings; close: (text: string | null) => void }) {
+function EditorDialog({ request, t, vault, unlock, close }: { request: Extract<Request, { kind: "editor" }>; t: Strings; vault: Vault; unlock: (pass: string) => Promise<string | null>; close: () => void }) {
   const [text, setText] = React.useState(request.initial);
+  const [pass, setPass] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [unlocked, setUnlocked] = React.useState(vault.unlocked);
+  React.useEffect(() => {
+    const update = () => {
+      setUnlocked(vault.unlocked);
+      setError(null);
+    };
+    if (vault.unlocked !== unlocked) update(); // changed before this effect ran
+    return vault.subscribe(update);
+  }, [vault]);
+  /** Runs a step that may return an error message; true when it succeeded. */
+  const attempt = async (step: () => Promise<string | null>): Promise<boolean> => {
+    setBusy(true);
+    setError(null);
+    const problem = await step();
+    setBusy(false);
+    if (problem) setError(problem);
+    return !problem;
+  };
+  const save = async () => {
+    if (busy || !text.trim()) return;
+    if (await attempt(() => request.save(text))) close();
+    else if (!vault.unlocked) setError(null); // the dialog already says that it is locked
+  };
+  const submitPass = async () => {
+    if (busy || !pass) return;
+    if (await attempt(() => unlock(pass))) setPass("");
+  };
   return (
-    <Dialog isOpen onClose={() => close(null)} title={request.title} icon="lock" className="cph-dialog" canOutsideClickClose={false}>
+    <Dialog isOpen onClose={() => !busy && close()} title={request.title} icon="lock" className="cph-dialog" canOutsideClickClose={false}>
       <div className={Classes.DIALOG_BODY}>
-        {request.body && <p className="cph-muted">{request.body}</p>}
-        <TextArea
-          autoFocus
-          fill
-          className="cph-editor"
-          value={text}
-          aria-label={request.title}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim()) close(text);
-          }}
-        />
+        {unlocked ? (
+          <>
+            {request.body && <p className="cph-muted">{request.body}</p>}
+            <TextArea
+              autoFocus
+              fill
+              className="cph-editor"
+              value={text}
+              aria-label={request.title}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void save();
+              }}
+            />
+          </>
+        ) : (
+          <>
+            <Callout icon="lock">{t.editorLocked}</Callout>
+            <label className="cph-field">
+              <span>{t.passphrase}</span>
+              <InputGroup
+                type="password"
+                value={pass}
+                autoFocus
+                aria-label={t.passphrase}
+                onChange={(e) => setPass(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void submitPass();
+                }}
+              />
+            </label>
+          </>
+        )}
+        {error && (
+          <p className="cph-error" role="alert">
+            {error}
+          </p>
+        )}
+        {busy && !unlocked && <p className="cph-muted">{t.working}</p>}
       </div>
       <div className={Classes.DIALOG_FOOTER}>
         <div className={Classes.DIALOG_FOOTER_ACTIONS}>
-          <Button text={t.cancel} onClick={() => close(null)} />
-          <Button intent="primary" icon="lock" text={t.saveEncrypted} disabled={!text.trim()} onClick={() => close(text)} />
+          <Button text={t.cancel} disabled={busy} onClick={close} />
+          {unlocked ? <Button intent="primary" icon="lock" text={t.saveEncrypted} disabled={busy || !text.trim()} onClick={() => void save()} /> : <Button intent="primary" text={t.unlock} disabled={busy || !pass} onClick={() => void submitPass()} />}
         </div>
       </div>
     </Dialog>
@@ -189,7 +253,7 @@ function ConfirmDialog({ request, close }: { request: Extract<Request, { kind: "
   );
 }
 
-export function Dialogs({ controller, t }: { controller: DialogController; t: () => Strings }) {
+export function Dialogs({ controller, t, vault, unlock }: { controller: DialogController; t: () => Strings; vault: Vault; unlock: (pass: string) => Promise<string | null> }) {
   const [, setVersion] = React.useState(0);
   React.useEffect(() => {
     controller.onChange = () => setVersion((v) => v + 1);
@@ -218,9 +282,11 @@ export function Dialogs({ controller, t }: { controller: DialogController; t: ()
         key={keyOf(request)}
         request={request}
         t={s}
-        close={(text) => {
+        vault={vault}
+        unlock={unlock}
+        close={() => {
           controller.close(request);
-          request.resolve(text);
+          request.resolve();
         }}
       />
     );

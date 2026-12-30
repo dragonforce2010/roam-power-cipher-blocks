@@ -25,7 +25,7 @@ describe("block operations", () => {
   it("encrypts a block so the graph holds only the envelope (AC-1)", async () => {
     const p = g.page("Journal", ["Felt anxious before the review [[Ann]]"]);
     const uid = g.children(p)[0].uid;
-    expect(await ops.encryptBlock(uid, false)).toEqual({ encrypted: 1, skipped: 0 });
+    expect(await ops.encryptBlock(uid, false)).toEqual({ encrypted: 1, skipped: 0, left: 0 });
     const text = g.textOf(uid)!;
     expect(text).toMatch(/^`cipher:v2:[^`]+`$/);
     expect(text).not.toMatch(/anxious|Ann|review/);
@@ -36,7 +36,7 @@ describe("block operations", () => {
     const p = g.page("P", ["parent", ["child", ["grandchild"], ""], "sibling"]);
     const parent = g.children(p)[0].uid;
     await ops.encryptBlock(g.children(parent)[0].uid, false);
-    expect(await ops.encryptBlock(parent, true)).toEqual({ encrypted: 2, skipped: 2 });
+    expect(await ops.encryptBlock(parent, true)).toEqual({ encrypted: 2, skipped: 2, left: 0 });
     expect(envelopes()).toHaveLength(3);
     expect(g.childTexts(p)[1]).toBe("sibling");
   });
@@ -44,7 +44,7 @@ describe("block operations", () => {
   it("never encrypts the graph's own key", async () => {
     const p = g.page("P", ["parent", [keyText]]);
     const parent = g.children(p)[0].uid;
-    expect(await ops.encryptBlock(parent, true)).toEqual({ encrypted: 1, skipped: 1 });
+    expect(await ops.encryptBlock(parent, true)).toEqual({ encrypted: 1, skipped: 1, left: 0 });
     expect(g.childTexts(parent)).toEqual([keyText]);
   });
 
@@ -89,5 +89,78 @@ describe("block operations", () => {
     expect(() => ops.firstEnvelope(uid)).toThrow("Not an encrypted block");
     expect(await ops.decryptPermanently(uid)).toBe(false);
     await expect(ops.encryptBlock("nope", false)).rejects.toThrow("no longer exists");
+  });
+});
+
+// Roam Depot PR #1578, second review.
+describe("no plain text left behind, no newer text overwritten (#1578)", () => {
+  /** Runs `change` while the next encryption is under way, like an edit that syncs in from someone else. */
+  const duringNextEncrypt = (change: () => Promise<unknown>) => {
+    const encrypt = vault.encrypt.bind(vault);
+    vault.encrypt = async (text) => {
+      vault.encrypt = encrypt;
+      const envelope = await encrypt(text);
+      await change();
+      return envelope;
+    };
+  };
+
+  it("encrypts the plain text next to an existing envelope, keeping both texts", async () => {
+    const p = g.page("P", ["parent", ["x"]]);
+    const parent = g.children(p)[0].uid;
+    const child = g.children(parent)[0].uid;
+    g.set(child, { string: `PIN ${await vault.encrypt("1234")} for the blue card` });
+    expect(await ops.encryptBlock(parent, true)).toEqual({ encrypted: 2, skipped: 0, left: 0 });
+    expect(g.textOf(child)).toMatch(/^`cipher:v2:[^`]+`$/);
+    expect(await plaintextOf(child)).toBe("PIN 1234 for the blue card");
+  });
+
+  it("reports a mixed block it cannot rewrite, and changes nothing in it", async () => {
+    const other = new Vault();
+    other.open([(await createDataKey("pw", 1000)).dataKey]);
+    const mixed = `notes ${await other.encrypt("other key")}`;
+    const p = g.page("P", ["parent", [mixed, `my backup ${keyText}`]]);
+    const parent = g.children(p)[0].uid;
+    expect(await ops.encryptBlock(parent, true)).toEqual({ encrypted: 1, skipped: 2, left: 2 });
+    expect(g.childTexts(parent)).toEqual([mixed, `my backup ${keyText}`]);
+  });
+
+  it("encrypts the newest text when a later block changes during the loop", async () => {
+    const p = g.page("P", ["parent", ["old child"]]);
+    const parent = g.children(p)[0].uid;
+    const child = g.children(parent)[0].uid;
+    duringNextEncrypt(() => g.updateBlock(child, { string: "new child" }));
+    await ops.encryptBlock(parent, true);
+    expect(await plaintextOf(child)).toBe("new child");
+  });
+
+  it("starts again when the block itself changes while it is being encrypted or decrypted", async () => {
+    const uid = g.children(g.page("P", ["old"]))[0].uid;
+    duringNextEncrypt(() => g.updateBlock(uid, { string: "newer" }));
+    await ops.encryptBlock(uid, false);
+    expect(await plaintextOf(uid)).toBe("newer");
+    const decryptAll = vault.decryptAll.bind(vault);
+    const later = `${await vault.encrypt("newest")}!`;
+    vault.decryptAll = async (text) => {
+      vault.decryptAll = decryptAll;
+      const plain = await decryptAll(text);
+      await g.updateBlock(uid, { string: later });
+      return plain;
+    };
+    await ops.decryptPermanently(uid);
+    expect(g.textOf(uid)).toBe("newest!");
+  });
+
+  it("includes a child added during the loop and ignores one that was deleted", async () => {
+    const p = g.page("P", ["parent", ["gone"]]);
+    const parent = g.children(p)[0].uid;
+    const gone = g.children(parent)[0].uid;
+    duringNextEncrypt(async () => {
+      await g.deleteBlock(gone);
+      await g.createBlock(parent, "last", { string: "added" });
+    });
+    expect((await ops.encryptBlock(parent, true)).encrypted).toBe(2);
+    expect(g.childTexts(parent)).toHaveLength(1);
+    expect(g.childTexts(parent)[0]).toMatch(/^`cipher:v2:/);
   });
 });
