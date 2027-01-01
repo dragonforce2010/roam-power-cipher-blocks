@@ -1,14 +1,18 @@
 # Roam Power Cipher Blocks
 
-**End-to-end encrypt individual blocks with a passphrase. Roam's AI, MCP agents, search and collaborators only ever see ciphertext; you read your text after unlocking. AES-256-GCM in your browser.**
+**Some blocks aren't for everyone. Lock them with a passphrase: you read them as usual, while collaborators, Roam's AI and search only see ciphertext. AES-256, all in your browser.**
 
-![Roam Power Cipher Blocks](docs/media/hero.png)
+![Roam Power Cipher Blocks](https://raw.githubusercontent.com/dragonforce2010/roam-power-cipher-blocks/main/docs/media/market.gif)
+
+- 🔐 **Lock one block, not the whole graph.** Everything else stays searchable.
+- 👀 **Unlocked, it reads like a normal note.** In references and the sidebar too.
+- ⏱️ **Walk away safely.** It locks itself when you are idle.
 
 ▶ **[Watch the demo on YouTube](https://youtu.be/GZc7smSSXdU)** · [All 10 Roam Power plugins in 50 seconds](https://youtu.be/i9vgICCSAX0)
 
-[简体中文说明](README.zh-CN.md)
+[简体中文说明](https://github.com/dragonforce2010/roam-power-cipher-blocks/blob/main/README.zh-CN.md)
 
-## Why
+## The details
 
 - **Per block, not per graph.** Keep the health note, the salary number or the client detail private while the rest of the graph stays searchable and AI-ready.
 - **Real cryptography.** AES-256-GCM with one random 256-bit key per graph and a fresh IV per block, plus tamper detection. The key itself is locked with your passphrase (PBKDF2-SHA256, 600,000 iterations).
@@ -29,7 +33,7 @@
 2. Unlocked, encrypted blocks show their text with a violet edge; hover for **Edit** and **Lock**.
 3. Click the lock in the top bar to lock now. Locking removes every decrypted word from the page; an open editor keeps your draft until you unlock.
 
-![demo](docs/media/demo.gif)
+![Roam Power Cipher Blocks](https://raw.githubusercontent.com/dragonforce2010/roam-power-cipher-blocks/main/docs/media/hero.png)
 
 ## Commands
 

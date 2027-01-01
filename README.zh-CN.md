@@ -1,14 +1,18 @@
 # Roam Power Cipher Blocks 加密块
 
-**用口令端到端加密单个块。Roam 的 AI、MCP agent、搜索和协作者只能看到密文；解锁后你照常阅读。浏览器内 AES-256-GCM。**
+**有些块不该人人都能看。用口令锁上：你照常阅读，协作者、Roam AI 和搜索只看到密文。AES-256，全程在你的浏览器里完成。**
 
-![Roam Power Cipher Blocks](docs/media/hero.png)
+![Roam Power Cipher Blocks](https://raw.githubusercontent.com/dragonforce2010/roam-power-cipher-blocks/main/docs/media/market.gif)
+
+- 🔐 **只锁一个块，不锁整个图谱。** 其他内容照样能搜。
+- 👀 **解锁后就是普通笔记。** 引用和侧栏里也一样。
+- ⏱️ **走开也放心。** 闲置后自动上锁。
 
 ▶ **[在 YouTube 看演示](https://youtu.be/GZc7smSSXdU)** · [50 秒看完 10 个 Roam Power 插件](https://youtu.be/i9vgICCSAX0)
 
-[English](README.md)
+[English](https://github.com/dragonforce2010/roam-power-cipher-blocks/blob/main/README.md)
 
-## 为什么用它
+## 细节
 
 - **按块加密，而不是整个 graph。** 健康记录、薪资数字、客户细节保持私密，graph 其余部分照样可搜索、可被 AI 使用。
 - **真正的密码学。** AES-256-GCM，每个 graph 一把随机的 256 位密钥，每块随机 IV，可检测篡改。密钥本身用你的口令锁住（PBKDF2-SHA256，60 万次迭代）。
@@ -29,7 +33,7 @@
 2. 解锁状态下，加密块带紫色左边线显示明文；悬停出现 **编辑** 与 **上锁**。
 3. 点击顶栏的锁可立即上锁，页面上的明文会全部移除；打开中的编辑器会保留草稿，解锁后继续。
 
-![demo](docs/media/demo.gif)
+![Roam Power Cipher Blocks](https://raw.githubusercontent.com/dragonforce2010/roam-power-cipher-blocks/main/docs/media/hero.png)
 
 ## 命令
 
